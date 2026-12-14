@@ -2,11 +2,18 @@
 330 tap 370 210
 450 shot mylevels.ppm
 460 tap 1212 512
-650 shot imported.ppm
-660 tap 640 452
-760 tap 1212 336
-860 shot exported.ppm
-870 tap 640 420
-960 tap 420 417
+700 shot imported.ppm
+710 tap 640 452
+800 tap 1212 336
+900 shot exported.ppm
+910 tap 640 420
+1000 tap 420 417
 1260 shot editor.ppm
-1290 quit
+1270 tap 250 630
+1300 kd 17
+1302 kd 90
+1304 ku 90
+1306 ku 17
+1340 vk 27
+1420 shot edpause.ppm
+1440 quit

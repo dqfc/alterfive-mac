@@ -8,6 +8,7 @@
 #import <CoreText/CoreText.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <OpenGL/OpenGL.h>
+#import <OpenGL/gl.h>
 #import <dlfcn.h>
 void logf_(const char*,...);extern char exe_dir[1024],save_dir[1024];
 int plat_w=1280,plat_h=720;static NSWindow*win;static NSOpenGLContext*ctx;static volatile int resized,mini;static id activity;
@@ -49,7 +50,7 @@ static void key_up(NSEvent*e){int k=[e keyCode]&127;if(held_vk[k])POST(WM_KEYUP,
 /* ---- for the game's thread */
 static void on_main(void(^b)(void)){if([NSThread isMainThread])b();else dispatch_sync(dispatch_get_main_queue(),b);}
 void plat_gl(int vs){[ctx makeCurrentContext];GLint v=vs!=0;[ctx setValues:&v forParameter:NSOpenGLCPSwapInterval];}
-void plat_swap(void){NSAutoreleasePool*p=[NSAutoreleasePool new];[ctx flushBuffer];if(resized){resized=0;[ctx performSelectorOnMainThread:@selector(update) withObject:nil waitUntilDone:YES];}[p drain];}
+void plat_swap(void){NSAutoreleasePool*p=[NSAutoreleasePool new];[ctx flushBuffer];if(resized){resized=0;GLint v[4];glGetIntegerv(GL_VIEWPORT,v);[ctx performSelectorOnMainThread:@selector(update) withObject:nil waitUntilDone:YES];glViewport(v[0],v[1],v[2],v[3]);}[p drain];}   /* the update may shrink the drawing area to the window */
 void*plat_proc(const char*n){static void*h;static const char*ext;if(!h){h=dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL",RTLD_LAZY);const char*(*g)(unsigned)=dlsym(h,"glGetString");ext=g(0x1F03);if(!ext)ext="";}
  char b[80];if(strstr(n,"Framebuffer")||strstr(n,"Renderbuffer")||!strcmp(n,"glGenerateMipmap"))if(!strstr(ext,"GL_ARB_framebuffer_object")){snprintf(b,sizeof b,"%sEXT",n);void*f=dlsym(h,b);if(f)return f;}return dlsym(h,n);}
 int plat_screen_h(void){__block int h=0;on_main(^{NSScreen*s=[win screen]?[win screen]:[NSScreen mainScreen];h=(int)([s frame].size.height*[s backingScaleFactor]);});return h>1440?1440:h;}
@@ -87,6 +88,12 @@ static void fill(void*x,AudioQueueRef q,AudioQueueBufferRef b){mixer(b->mAudioDa
 int plat_audio(void(*mix)(short*),int n,int rate){mixer=mix;mframes=n;AudioStreamBasicDescription f={0};f.mSampleRate=rate;f.mFormatID=kAudioFormatLinearPCM;f.mFormatFlags=kAudioFormatFlagIsSignedInteger|kAudioFormatFlagIsPacked;f.mBitsPerChannel=16;f.mChannelsPerFrame=2;f.mFramesPerPacket=1;f.mBytesPerFrame=f.mBytesPerPacket=4;
  AudioQueueRef q;OSStatus e=AudioQueueNewOutput(&f,fill,NULL,NULL,NULL,0,&q);if(e){logf_("AudioQueueNewOutput: %d",(int)e);return 0;}for(int i=0;i<4;i++){AudioQueueBufferRef b;if(AudioQueueAllocateBuffer(q,n*4,&b))break;memset(b->mAudioData,0,n*4);b->mAudioDataByteSize=n*4;AudioQueueEnqueueBuffer(q,b,0,NULL);}
  e=AudioQueueStart(q,NULL);if(e){logf_("AudioQueueStart: %d",(int)e);AudioQueueDispose(q,true);return 0;}return 1;}
+/* ---- for test scripts: events that take the same way through Cocoa as real ones */
+void plat_test(const char*t){char*s=strdup(t);dispatch_async(dispatch_get_main_queue(),^{int k=0,d=0,w=0,h=0;unsigned m=0;char c[8]="";NSInteger n=[win windowNumber];NSTimeInterval now=[[NSProcessInfo processInfo]systemUptime];
+ if(sscanf(s,"key %d %7s %d %x",&k,c,&d,&m)>=3){NSString*ch=strcmp(c,"-")?[NSString stringWithUTF8String:c]:@" ";[NSApp postEvent:[NSEvent keyEventWithType:d?NSKeyDown:NSKeyUp location:NSZeroPoint modifierFlags:m timestamp:now windowNumber:n context:nil characters:ch charactersIgnoringModifiers:ch isARepeat:NO keyCode:k] atStart:NO];}
+ if(sscanf(s,"click %d %d",&w,&h)==2)for(int i=0;i<2;i++)[NSApp postEvent:[NSEvent mouseEventWithType:i?NSLeftMouseUp:NSLeftMouseDown location:NSMakePoint(w,h) modifierFlags:0 timestamp:now windowNumber:n context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
+ if(sscanf(s,"size %d %d",&w,&h)==2)[win setContentSize:NSMakeSize(w,h)];
+ if(!strcmp(s,"front"))[win makeKeyAndOrderFront:nil];logf_("  [%s] key window %d, picture %dx%d, full screen %d",s,[win isKeyWindow],plat_w,plat_h,([win styleMask]&NSFullScreenWindowMask)!=0);free(s);});}
 /* ---- start */
 static NSMenuItem*item(NSMenu*m,NSString*t,SEL a,NSString*k){NSMenuItem*i=[m addItemWithTitle:t action:a keyEquivalent:k];return i;}
 static void menus(void){NSMenu*bar=[[NSMenu new]autorelease],*a=[[NSMenu new]autorelease],*w=[[[NSMenu alloc]initWithTitle:@"Window"]autorelease];NSMenuItem*x=[bar addItemWithTitle:@"" action:NULL keyEquivalent:@""],*y=[bar addItemWithTitle:@"Window" action:NULL keyEquivalent:@""];

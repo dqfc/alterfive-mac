@@ -217,20 +217,23 @@ H(getenv){RET(0);}H(geteuid){RET(1000);}H(getpwuid){RET(0);}H(getcwd){strncpy(S(
 /* ---- files */
 #ifndef _WIN32
 FILE*u8open(const char*p,const char*m){return fopen(p,m);}
-/* the game's FILE* is a small block in its memory with the real one in it */
+/* the game's FILE* is a small block in its memory with the real one in it. feof() and ferror() are macros on Android that read
+   bits 0x20 and 0x40 of the 16-bit word at +12 */
 static FILE*gf(u32 p){u32 o=p-(u32)(uptr)sF;if(o<sizeof sF)return o/84==0?stdin:o/84==1?stdout:stderr;return p?*(FILE**)(uptr)p:0;}
-static u32 gnew(FILE*f){if(!f)return 0;FILE**p=malloc(84);*p=f;return(u32)(uptr)p;}
+static u32 gnew(FILE*f){if(!f)return 0;FILE**p=calloc(1,84);*p=f;return(u32)(uptr)p;}
+static void gflag(u32 p){FILE*f;if(p&&p-(u32)(uptr)sF>=sizeof sF&&(f=gf(p)))M16(p+12)=(feof(f)?0x20:0)|(ferror(f)?0x40:0);}
 static int gend(u32 p,FILE*f){if(p-(u32)(uptr)sF>=sizeof sF)free((void*)(uptr)p);return fclose(f);}
 #else
 static FILE*gf(u32 p){u32 o=p-(u32)sF;if(o<sizeof sF)return o/84==0?stdin:o/84==1?stdout:stderr;return(FILE*)p;}
+#define gflag(p) ((void)0)
 static u32 gnew(FILE*f){return(u32)f;}static int gend(u32 p,FILE*f){return fclose(f);}
 static wchar_t*w(const char*p,wchar_t*b,int n){MultiByteToWideChar(CP_UTF8,0,p,-1,b,n);return b;}
 FILE*u8open(const char*p,const char*m){wchar_t a[2048],b[16];return _wfopen(w(p,a,2048),w(m,b,16));}
 #endif
 const char*map_path(const char*p,char*buf){static const char pre[]="/data/data/";if(!strncmp(p,pre,11)){const char*r=strchr(p+11,'/');snprintf(buf,2048,"%s%s",save_dir,r?r:"");return buf;}return p;}
 H(fopen){char b[2048],m[8];const char*q=S(1);int k=0;for(;*q&&k<5;q++)if(*q!='b'&&*q!='t')m[k++]=*q;m[k++]='b';m[k]=0;FILE*f=u8open(map_path(S(0),b),m);if(getenv("AF_TRACE"))LOG("fopen %s %s -> %p",S(0),m,f);if(!f)gerr=2;RET(gnew(f));}
-H(fclose){FILE*f=gf(A(0));RET(f==stdout||f==stderr?0:gend(A(0),f));}H(fread){RET(fread(P(0),A(1),A(2),gf(A(3))));}H(fwrite){RET(fwrite(P(0),A(1),A(2),gf(A(3))));}
-H(fseek){RET(fseek(gf(A(0)),(s32)A(1),A(2)));}H(ftell){RET(ftell(gf(A(0))));}H(fflush){RET(A(0)?fflush(gf(A(0))):0);}H(fputc){RET(fputc(A(0),gf(A(1))));}H(putc){RET(fputc(A(0),gf(A(1))));}H(fputs){RET(fputs(S(0),gf(A(1))));}H(fgets){RET((uptr)fgets(S(0),A(1),gf(A(2))));}H(getc){RET(fgetc(gf(A(0))));}H(ungetc){RET(ungetc(A(0),gf(A(1))));}H(getwc){RET(fgetc(gf(A(0))));}H(ungetwc){RET(ungetc(A(0),gf(A(1))));}H(putwc){RET(fputc(A(0),gf(A(1))));}H(fileno){RET(fileno(gf(A(0))));}
+H(fclose){FILE*f=gf(A(0));RET(f==stdout||f==stderr?0:gend(A(0),f));}H(fread){u32 f_=A(3);RET(fread(P(0),A(1),A(2),gf(A(3))));gflag(f_);}H(fwrite){u32 f_=A(3);RET(fwrite(P(0),A(1),A(2),gf(A(3))));gflag(f_);}
+H(fseek){u32 f_=A(0);RET(fseek(gf(A(0)),(s32)A(1),A(2)));gflag(f_);}H(ftell){RET(ftell(gf(A(0))));}H(fflush){u32 f_=A(0);RET(A(0)?fflush(gf(A(0))):0);gflag(f_);}H(fputc){u32 f_=A(1);RET(fputc(A(0),gf(A(1))));gflag(f_);}H(putc){u32 f_=A(1);RET(fputc(A(0),gf(A(1))));gflag(f_);}H(fputs){u32 f_=A(1);RET(fputs(S(0),gf(A(1))));gflag(f_);}H(fgets){u32 f_=A(2);RET((uptr)fgets(S(0),A(1),gf(A(2))));gflag(f_);}H(getc){u32 f_=A(0);RET(fgetc(gf(A(0))));gflag(f_);}H(ungetc){RET(ungetc(A(0),gf(A(1))));}H(getwc){u32 f_=A(0);RET(fgetc(gf(A(0))));gflag(f_);}H(ungetwc){RET(ungetc(A(0),gf(A(1))));}H(putwc){u32 f_=A(1);RET(fputc(A(0),gf(A(1))));gflag(f_);}H(fileno){RET(fileno(gf(A(0))));}
 #define SK 0x10000000
 #define P_(a) ((void*)(uptr)(a))
 #ifdef _WIN32

@@ -593,7 +593,12 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready
 /* ---- scripted testing: AF_SCRIPT=file with "<frame> tap x y | down x y | up x y | shot name | key n | text s | wheel x y delta ctrl | jump 0/1 | vk code | quit" */
 static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[256];if(!init){init=1;char*p=getenv("AF_SCRIPT");if(p)f=fopen(p,"r");}static int rel=-1;static float rx,ry;if(rel==fr){touch(2,0,rx,ry);rel=-1;}
  while(f){if(nf<0){if(!fgets(ln,sizeof ln,f)){fclose(f);f=0;return;}if(sscanf(ln,"%d",&nf)!=1){nf=-1;continue;}}if(nf>fr)return;char op[32]="",a[128]="";float x=0,y=0;sscanf(ln,"%*d %31s %127[^\r\n]",op,a);sscanf(a,"%f %f",&x,&y);nf=-1;LOG("script %d %s %s",fr,op,a);
-  if(!strcmp(op,"tap")){touch(0,0,x,y);rel=fr+4;rx=x;ry=y;}if(!strcmp(op,"down"))touch(0,0,x,y);if(!strcmp(op,"move"))touch(1,0,x,y);if(!strcmp(op,"up"))touch(2,0,x,y);if(!strcmp(op,"key"))key(atoi(a));if(!strcmp(op,"text"))for(char*q=a;*q;q++){char s[2]={*q,0};type(s);}if(!strcmp(op,"wheel")){float d=0,ct=0;sscanf(a,"%*f %*f %f %f",&d,&ct);wheel((int)d,x,y,ct!=0);}if(!strcmp(op,"jump")){if(atoi(a))jump_down(1);else jump_up(1);}if(!strcmp(op,"kd"))PostMessageW(win,WM_KEYDOWN,atoi(a),0);if(!strcmp(op,"ku"))PostMessageW(win,WM_KEYUP,atoi(a),0xC0000000);if(!strcmp(op,"vk")){PostMessageW(win,WM_KEYDOWN,atoi(a),0);PostMessageW(win,WM_KEYUP,atoi(a),0);}if(!strcmp(op,"quit"))quit=1;if(!strcmp(op,"peak"))LOG("audio peak %.0f",audio_peak());
+  if(!strcmp(op,"tap")){touch(0,0,x,y);rel=fr+4;rx=x;ry=y;}if(!strcmp(op,"down"))touch(0,0,x,y);if(!strcmp(op,"move"))touch(1,0,x,y);if(!strcmp(op,"up"))touch(2,0,x,y);if(!strcmp(op,"key"))key(atoi(a));if(!strcmp(op,"text"))for(char*q=a;*q;q++){char s[2]={*q,0};type(s);}if(!strcmp(op,"wheel")){float d=0,ct=0;sscanf(a,"%*f %*f %f %f",&d,&ct);wheel((int)d,x,y,ct!=0);}if(!strcmp(op,"jump")){if(atoi(a))jump_down(1);else jump_up(1);}if(!strcmp(op,"kd"))PostMessageW(win,WM_KEYDOWN,atoi(a),0);if(!strcmp(op,"ku"))PostMessageW(win,WM_KEYUP,atoi(a),0xC0000000);if(!strcmp(op,"vk")){PostMessageW(win,WM_KEYDOWN,atoi(a),0);PostMessageW(win,WM_KEYUP,atoi(a),0);}if(!strcmp(op,"quit"))quit=1;
+#ifndef _WIN32
+  if(!strcmp(op,"sys"))plat_test(a);   /* real system events, see mac.m */
+  if(!strcmp(op,"fs"))toggle_fs();
+#endif
+  if(!strcmp(op,"peak"))LOG("audio peak %.0f",audio_peak());
   if(!strcmp(op,"shot")){u8*b=malloc(W*H_*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,W,H_,GL_RGB,GL_UNSIGNED_BYTE,b);FILE*o=fopen(a,"wb");if(o){fprintf(o,"P6\n%d %d\n255\n",W,H_);for(int r=H_-1;r>=0;r--)fwrite(b+r*W*3,3,W,o);fclose(o);}free(b);}}}
 #ifdef _WIN32
 static LONG WINAPI seh(EXCEPTION_POINTERS*e){fatal("Exception %08lx at %p accessing %08lx (near %s)",e->ExceptionRecord->ExceptionCode,e->ExceptionRecord->ExceptionAddress,e->ExceptionRecord->NumberParameters>1?e->ExceptionRecord->ExceptionInformation[1]:0,cur?sym_at(cur->r[14]):"?");return 1;}
@@ -611,7 +616,7 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
 #ifdef _WIN32
   H_=GetSystemMetrics(SM_CYSCREEN);
 #else
-  H_=plat_screen_h();
+  H_=getenv("AF_RENDER")?atoi(getenv("AF_RENDER")):plat_screen_h();
 #endif
   if(H_<720)H_=720;W=H_*16/9;}
  for(int i=0;i<240;i++)envvt[i]=JB+4*i;for(int i=0;i<8;i++)vmvt[i]=JB+4*(240+i);env_=(u32)envvt;vm_=(u32)vmvt;

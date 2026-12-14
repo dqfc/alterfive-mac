@@ -1,0 +1,5 @@
+200 tap 890 340
+330 tap 640 440
+460 tap 435 256
+760 shot list.ppm
+770 quit

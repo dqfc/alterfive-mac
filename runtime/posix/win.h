@@ -105,6 +105,7 @@ unsigned char*plat_text(const char*s,const char*font,int size,int bold,int align
 void*plat_mp3_open(int rate,int ch,int spf);void plat_mp3_close(void*);
 int plat_mp3(void*,const unsigned char*d,const uint32_t*fr,int n,uint32_t end,short*out);   /* n frames starting at d+fr[i]; samples per channel */
 int plat_audio(void(*mix)(short*),int frames,int rate);    /* calls mix for that many stereo frames whenever it needs more; 0 = no device */
+void plat_test(const char*);                               /* for test scripts: "key <code> <char> <down> <mods>", "click x y", "wheel dy", "size w h" */
 void plat_ini(char*path,int n);                            /* where config.ini is */
 /* ---- the game's side, called by the platform on the thread made by game_start */
 void game_start(const char*data_dir,const char*save);
