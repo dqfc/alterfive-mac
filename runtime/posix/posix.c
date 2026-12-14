@@ -69,7 +69,7 @@ void close_semaphore(HANDLE h){Sem*s=h;pthread_mutex_destroy(&s->m);pthread_cond
 /* ---- time */
 #ifdef __APPLE__
 #include <mach/mach_time.h>
-static int64_t ns(void){static mach_timebase_info_data_t b;if(!b.denom)mach_timebase_info(&b);return(int64_t)((__uint128_t)mach_absolute_time()*b.numer/b.denom);}
+static int64_t ns(void){static mach_timebase_info_data_t b;if(!b.denom)mach_timebase_info(&b);uint64_t t=mach_absolute_time();return(int64_t)(t/b.denom*b.numer+t%b.denom*b.numer/b.denom);}
 #else
 static int64_t ns(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000000ll+t.tv_nsec;}
 #endif

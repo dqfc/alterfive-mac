@@ -19,8 +19,6 @@
 1100 sys size 900 700
 1180 sys front
 1190 shot d-resized.ppm
-1200 sys key 53 - 1 0
-1204 sys key 53 - 0 0
 1300 tap 640 270
 1430 sys key 49 - 1 0
 1434 sys key 49 - 0 0
