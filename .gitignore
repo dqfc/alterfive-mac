@@ -1,3 +1,7 @@
 out/
 obj/
 results/
+try/
+mnt/
+*.dmg
+*.zip

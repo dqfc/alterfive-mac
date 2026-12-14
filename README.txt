@@ -2,7 +2,7 @@ AlterFive GDPS v1.3.1 - Mac build
 =================================
 Needs an Intel Mac with macOS 10.8 or later. Apple silicon Macs run it through Rosetta 2 (macOS offers to install it).
 
-First start: move "AlterFive GDPS" to Applications and open it. It is not notarized by Apple, so macOS stops it the first time:
+First start: drag "AlterFive GDPS" onto Applications and open it there. It is not notarized by Apple, so macOS stops it the first time:
   macOS 15 and later   click Done, then System Settings > Privacy & Security > Open Anyway
   older versions       right-click the app, choose Open, then Open again
 

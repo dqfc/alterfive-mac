@@ -1,15 +1,23 @@
+# Every change is built and tested. Pushing a tag such as v1.3.1 also publishes the tested DMG as a release.
 name: mac
-on: {workflow_dispatch: {inputs: {os: {default: macos-15-intel}}}, push: {paths: ['runtime/**','build.sh','test.sh','tests/**','libgame.a','.github/**']}}
+on:
+  workflow_dispatch:
+    inputs:
+      os: {default: macos-15-intel}
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['runtime/**', 'resources/**', '*.sh', 'README.txt', 'tests/**', 'libgame.a', '.github/**']
 permissions: {contents: read}
 jobs:
   mac:
     runs-on: ${{ inputs.os || 'macos-15-intel' }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: ./build.sh
       - run: ./test.sh
-      - run: mkdir "AlterFive GDPS Mac" && mv "out/AlterFive GDPS.app" README.txt "AlterFive GDPS Mac/" && codesign --verify --strict "AlterFive GDPS Mac/AlterFive GDPS.app" && ditto -c -k --norsrc --keepParent "AlterFive GDPS Mac" AlterFiveGDPS-Mac.zip
+      - run: ./dmg.sh
       - run: ./launch.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -20,4 +28,27 @@ jobs:
             results
             out/symbols.txt
       - uses: actions/upload-artifact@v4
-        with: {name: app, path: AlterFiveGDPS-Mac.zip, retention-days: 5, compression-level: 0}
+        with: {name: dmg, path: AlterFiveGDPS-Mac.dmg, retention-days: 5, compression-level: 0}
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: dmg}
+      - name: Publish
+        run: |
+          cat > notes.md <<'N'
+          For Intel Macs with macOS 10.8 or later, and Apple silicon Macs through Rosetta 2. Tested on macOS 15 only.
+
+          Open the DMG and drag **AlterFive GDPS** onto **Applications**. The app is not notarized by Apple, so macOS stops it the first time:
+          - macOS 15 and later: click Done, then System Settings > Privacy & Security > Open Anyway
+          - older versions: right-click the app, choose Open, then Open again
+          N
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "AlterFive GDPS $TAG for Mac" --notes-file notes.md
+          gh release upload "$TAG" AlterFiveGDPS-Mac.dmg --clobber
