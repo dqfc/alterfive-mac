@@ -1,0 +1,22 @@
+name: mac
+on: {workflow_dispatch: {inputs: {os: {default: macos-15-intel}}}, push: {paths: ['runtime/**','build.sh','test.sh','tests/**','libgame.a','.github/**']}}
+permissions: {contents: read}
+jobs:
+  mac:
+    runs-on: ${{ inputs.os || 'macos-15-intel' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
+      - run: ./test.sh
+      - run: ditto -c -k --keepParent "out/AlterFive GDPS.app" AlterFiveGDPS-Mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          retention-days: 5
+          path: |
+            results
+            out/symbols.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: app, path: AlterFiveGDPS-Mac.zip, retention-days: 5, compression-level: 0}

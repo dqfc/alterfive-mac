@@ -1,0 +1,12 @@
+180 shot menu.ppm
+200 tap 640 290
+330 shot levels.ppm
+340 tap 640 290
+480 peak
+600 jump 1
+606 jump 0
+640 shot play.ppm
+641 peak
+700 vk 27
+780 shot pause.ppm
+800 quit

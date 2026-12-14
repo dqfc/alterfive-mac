@@ -1,0 +1,11 @@
+#!/bin/bash
+# runs the built app with the scripts in tests/, each on a fresh save folder; pictures and logs go to results/
+cd "$(dirname "$0")"; mkdir -p results; H=$PWD; B="$H/out/AlterFive GDPS.app/Contents/MacOS/AlterFiveGDPS"; sw_vers; uname -m; sysctl -n machdep.cpu.brand_string
+for t in tests/*.txt; do n=$(basename $t .txt); s="$H/results/$n-save"; mkdir -p "$s" "results/$n"; (cd results/$n
+ AF_NOBOX=1 AF_FPS=60 AF_SCRIPT="$H/$t" AF_SAVE="$s" AF_GMD_OPEN="$H/tests/level.gmd" AF_GMD_SAVE="$H/results/$n/export.gmd" "$B" > out.txt 2>&1 & p=$!
+ ( sleep 20; screencapture -x screen.png ) & 
+ for i in $(seq 1 ${LIMIT:-90}); do kill -0 $p 2>/dev/null || break; sleep 1; done; if kill -0 $p 2>/dev/null; then echo "$n: still running, stopped"; sample $p 1 -file sample.txt >/dev/null 2>&1; kill -9 $p; else wait $p; echo "$n: exit $?"; fi
+ for f in *.ppm; do [ -f "$f" ] && sips -s format png "$f" --out "${f%.ppm}.png" >/dev/null 2>&1 && rm "$f"; done
+ tail -n 45 out.txt | cut -c1-220)
+done
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i alter | while read f; do cp ~/Library/Logs/DiagnosticReports/"$f" results/; done; exit 0
