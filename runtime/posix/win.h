@@ -25,7 +25,13 @@ void lo_init(void);void*lo_malloc(size_t);void*lo_calloc(size_t,size_t);void*lo_
 #define strdup lo_strdup
 #define _strdup lo_strdup
 #endif
-typedef uint32_t DWORD,UINT;typedef int32_t LONG;typedef int BOOL;typedef uint16_t WORD;typedef uintptr_t WPARAM;typedef intptr_t LPARAM;typedef intptr_t LRESULT;typedef void*HANDLE;typedef void*HWND;
+typedef uint32_t DWORD,UINT;typedef int32_t LONG;
+#ifdef __OBJC__
+#include <objc/objc.h>
+#else
+typedef int BOOL;
+#endif
+typedef uint16_t WORD;typedef uintptr_t WPARAM;typedef intptr_t LPARAM;typedef intptr_t LRESULT;typedef void*HANDLE;typedef void*HWND;
 typedef void*(*FARPROC)();typedef union{int64_t QuadPart;}LARGE_INTEGER;typedef struct{DWORD dwLowDateTime,dwHighDateTime;}FILETIME;typedef struct{int x,y;}POINT;
 typedef struct{WORD wYear,wMonth,wDay,wHour,wMinute,wSecond;}SYSTEMTIME;typedef struct{UINT message;WPARAM wParam;LPARAM lParam;}MSG;
 #define __cdecl

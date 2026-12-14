@@ -3,6 +3,7 @@
 #define HOST_HEAP
 #include "win.h"
 #undef INFINITE
+#undef GetCurrentProcess
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
 #import <AudioToolbox/AudioToolbox.h>
