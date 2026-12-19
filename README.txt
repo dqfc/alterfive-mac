@@ -48,15 +48,24 @@ Editor layers
   and pasted ones keep their layer. Layers are saved with the level and change nothing
   when it is played.
 
-Editor: more buttons in the pause menu (gray, on the left)
-  Select All, Select Left, Select Right: selects every object, or those left / right of the middle of the screen.
-  Filter: only objects with the same IDs as the ones selected when you press it can be selected
-          (and deleted) until you press it again. Select one block, Filter, Select All: every such block.
-  Align X, Align Y: spreads the selected objects evenly between the outermost two, across or up.
-  Hitboxes: shows what kills you (red), what you stand on (blue) and the rest (green).
-  Animate: spins saws and rotating decorations, as when playing. Saving keeps their rotation.
-  Portals: shows the floor and ceiling of each ship, UFO and ball part.
-  Filter, Hitboxes, Animate and Portals turn green while they are on.
+Editor: the pause menu
+  Checkboxes (left): Preview Mode, Enable Ground, then
+    Show Hitboxes: shows what kills you (red), what you stand on (blue) and the rest (green).
+    Show Grid: turn the editor grid off or on.
+    Preview Animations: spins saws and rotating decorations, as when playing. Saving keeps their rotation.
+    These three are remembered after the game is closed.
+  Gray buttons (right):
+    Select All, Select All Left, Select All Right: selects every object, or those left / right of the
+      middle of the screen (only the kinds allowed in the Delete tab, see below).
+    Align X, Align Y: spreads the selected objects evenly between the outermost two, across or up.
+Editor: Delete tab:
+  Delete Selected (the game's own), Delete Start Pos: every Start Pos in the level,
+  Delete Same Object: every object with the same ID as the ones selected. All can be undone.
+  What can be selected: Any Object, Details Only (decoration), or Selected Object Only
+  (only objects with the IDs that were selected when it was ticked).
+Editor: Portals: select one ship, UFO, ball or cube portal and tick "Preview" to see the floor and ceiling of
+  its part. Saved with the level.
+Editor: Start Pos: its popup has a "Disable" checkbox. A disabled Start Pos is skipped when playing.
 Editor: the Edit tab's third page has four small arrows that move the selection 1/60 of a block.
 Editor: the grid goes six blocks under the ground.
 
