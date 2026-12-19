@@ -48,15 +48,15 @@ Editor layers
   and pasted ones keep their layer. Layers are saved with the level and change nothing
   when it is played.
 
-Editor: more buttons in the Delete tab
-  Select All, Left, Right: selects every object, or those left / right of the middle of the screen.
+Editor: more buttons in the pause menu (gray, on the left)
+  Select All, Select Left, Select Right: selects every object, or those left / right of the middle of the screen.
   Filter: only objects with the same IDs as the ones selected when you press it can be selected
           (and deleted) until you press it again. Select one block, Filter, Select All: every such block.
   Align X, Align Y: spreads the selected objects evenly between the outermost two, across or up.
   Hitboxes: shows what kills you (red), what you stand on (blue) and the rest (green).
   Animate: spins saws and rotating decorations, as when playing. Saving keeps their rotation.
   Portals: shows the floor and ceiling of each ship, UFO and ball part.
-  A button is lit while it is on.
+  Filter, Hitboxes, Animate and Portals turn green while they are on.
 Editor: the Edit tab's third page has four small arrows that move the selection 1/60 of a block.
 Editor: the grid goes six blocks under the ground.
 

@@ -5,6 +5,8 @@ void f_5014550c(CPU*);
 #define ORIG__ZN13DrawGridLayer4drawEv f_5014550c
 void f_5015c7c8(CPU*);
 #define ORIG__ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE f_5015c7c8
+void f_5015e9cc(CPU*);
+#define ORIG__ZN16EditorPauseLayer11customSetupEv f_5015e9cc
 void f_5014644c(CPU*);
 #define ORIG__ZN16LevelEditorLayer12createObjectEPKcN7cocos2d7CCPointE f_5014644c
 void f_501460a4(CPU*);

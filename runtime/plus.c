@@ -19,14 +19,15 @@ static PPt to_node(u32 n,float x,float y){PPt p=pt(x,y),r;memset(&r,0,sizeof r);
 static u32 obj_key(u32 o){return G(_ZNK10GameObject12getObjectKeyEv,o);}
 static u32 obj_data(u32 o){return G(_ZN7cocos2d6CCNode11getUserDataEv,o);}
 static void obj_put(u32 o,u32 d){G(_ZN7cocos2d6CCNode11setUserDataEPv,o,d);}
-static void color3(u32 btn_item,int on){u32 s=G(_ZN7cocos2d16CCMenuItemSprite14getNormalImageEv,btn_item);if(s)G(_ZN12ButtonSprite8setColorEN7cocos2d10_ccColor3BE,s,on?0xffffffu:0x8c8c8cu);}
+/* the switches in the pause menu: gray, green while on */
+static void color3(u32 item,int on){if(!item)return;u32 s=G(_ZN7cocos2d16CCMenuItemSprite14getNormalImageEv,item);
+ if(s)G(_ZN12ButtonSprite13updateBGImageEPKc,s,(u32)(on?"GJ_button_01.png":"GJ_button_04.png"));}
 
 /* the editor that is open: EditorUI and its LevelEditorLayer (+0x1cc). Objects live in sections: an array (+0x144) of arrays */
 static u32 ui_,lel_;
 #define SECTIONS(l) M32((l)+0x144)
 #define SELECTED(ui) M32((ui)+0x180)     /* CCArray of selected objects */
 #define SELECTED1(ui) M32((ui)+0x250)    /* the single selected object */
-#define DELETE_MENU(ui) M32((ui)+0x184)  /* CCMenu shown in the Delete tab */
 typedef void(*objfn)(u32 o,void*);
 static void each_object(u32 l,objfn f,void*x){u32 a=SECTIONS(l),n=cnt(a);for(u32 i=0;i<n;i++){u32 b=at(a,i),m=cnt(b);for(u32 j=0;j<m;j++)f(at(b,j),x);}}
 static int selected(u32 ui,u32*out,int max){int n=0;u32 one=SELECTED1(ui),a=SELECTED(ui),m=cnt(a);if(one&&n<max)out[n++]=one;
@@ -97,24 +98,21 @@ CB(cb_anim){anim_set(!anim_on);}CB_END
 CB(cb_portals){show_portals=!show_portals;color3(portal_btn,show_portals);}CB_END
 
 static void add_overlay(u32 lel);
-static u32 text_btn(u32 ui,u32 menu,const char*t,int w,u32 sel,int tag,float x,float y,float sc){
- u32 it=G(_ZN8EditorUI9getButtonEPKciMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuE,ui,(u32)t,w,sel,0,menu);if(!it)return 0;
- G(_ZN7cocos2d6CCNode6setTagEi,it,tag);G(_ZN7cocos2d6CCNode8setScaleEf,it,f2u(sc));
- /* CCMenuItemSpriteExtra scales back to its base scale (+0x150) after a tap */
- M32(it+0x150)=f2u(sc);setpos(it,x,y);return it;}
-
-static void add_delete_tab(u32 ui){u32 m=DELETE_MENU(ui),ch=m?G(_ZN7cocos2d6CCNode11getChildrenEv,m):0,del=cnt(ch)?at(ch,0):0;if(!del)return;
- float x=px(del),y=py(del),dx=62,dy=27,s=0.62f;
- setpos(del,x,y);G(_ZN7cocos2d6CCNode8setScaleEf,del,f2u(0.8f));M32(del+0x150)=f2u(0.8f);
- text_btn(ui,m,"Select All",90,SEL(cb_select),0,x-1.5f*dx,y+dy,s);
- text_btn(ui,m,"Left",90,SEL(cb_select),1,x-0.5f*dx,y+dy,s);
- text_btn(ui,m,"Right",90,SEL(cb_select),2,x+0.5f*dx,y+dy,s);
- filt_btn=text_btn(ui,m,"Filter",90,SEL(cb_filter),0,x+1.5f*dx,y+dy,s);color3(filt_btn,nfilt>0);
- text_btn(ui,m,"Align X",90,SEL(cb_align),0,x-1.5f*dx,y,s);
- text_btn(ui,m,"Align Y",90,SEL(cb_align),1,x+1.5f*dx,y,s);
- hit_btn=text_btn(ui,m,"Hitboxes",90,SEL(cb_hit),0,x-1.2f*dx,y-dy,s);color3(hit_btn,show_hit);
- anim_btn=text_btn(ui,m,"Animate",90,SEL(cb_anim),0,x,y-dy,s);color3(anim_btn,anim_on);
- portal_btn=text_btn(ui,m,"Portals",90,SEL(cb_portals),0,x+1.2f*dx,y-dy,s);color3(portal_btn,show_portals);}
+/* the editor pause menu: gray buttons in two columns on the left, above v1.4's Preview Mode and Enable Ground.
+   They act on the editor (ui_), which stays under the pause menu. */
+static u32 gray_btn(u32 menu,const char*t,u32 sel,int tag,float x,float y){
+ u32 sp=G(_ZN12ButtonSprite6createEPKciifbS1_S1_f,(u32)t,52,0,f2u(0.32f),1,(u32)"bigFont.fnt",(u32)"GJ_button_04.png",f2u(26.f));
+ u32 it=G(_ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,sp,0,ui_,sel,0);if(!it)return 0;
+ G(_ZN7cocos2d6CCNode6setTagEi,it,tag);VCALL(menu,0xec,it);setpos(it,x,y);return it;}
+HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!lel_)RET(r);
+ PPt z=winsize();u32 m=G(_ZN7cocos2d6CCMenu6createEv);VCALL(self,0xf0,m,10);setpos(m,0,0);
+ float x0=36,x1=104,y=z.y-30,dy=34;
+ gray_btn(m,"Select\nAll",SEL(cb_select),0,x0,y);        filt_btn=gray_btn(m,"Filter",SEL(cb_filter),0,x1,y);
+ gray_btn(m,"Select\nLeft",SEL(cb_select),1,x0,y-dy);    gray_btn(m,"Select\nRight",SEL(cb_select),2,x1,y-dy);
+ gray_btn(m,"Align X",SEL(cb_align),0,x0,y-2*dy);          gray_btn(m,"Align Y",SEL(cb_align),1,x1,y-2*dy);
+ hit_btn=gray_btn(m,"Hitboxes",SEL(cb_hit),0,x0,y-3*dy);  anim_btn=gray_btn(m,"Animate",SEL(cb_anim),0,x1,y-3*dy);
+ portal_btn=gray_btn(m,"Portals",SEL(cb_portals),0,x0,y-4*dy);
+ color3(filt_btn,nfilt>0);color3(hit_btn,show_hit);color3(anim_btn,anim_on);color3(portal_btn,show_portals);RET(r);}HOOK_END
 
 static void add_layer_arrows(u32 ui){PPt z=winsize(),an=pt(0.5f,0.5f),o=pt(0,0);float x=z.x-34,y=z.y-172;
  u32 m=G(_ZN7cocos2d6CCMenu6createEv);VCALL(ui,0xf0,m,10);setpos(m,0,0);
@@ -125,7 +123,7 @@ static void add_layer_arrows(u32 ui){PPt z=winsize(),an=pt(0.5f,0.5f),o=pt(0,0);
  G(_ZN7cocos2d13CCLabelBMFont14setAnchorPointERKNS_7CCPointE,ed_layer_label,(u32)&an);VCALL(ui,0xf0,ed_layer_label,10);setpos(ed_layer_label,x,y);layer_label();}
 
 HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;u32 r=ORIG();
- if(r&255){ui_=ui;lel_=M32(ui+0x1cc);anim_on=0;memset(rots,0,sizeof rots);add_layer_arrows(ui);add_delete_tab(ui);add_overlay(lel_);}
+ if(r&255){ui_=ui;lel_=M32(ui+0x1cc);anim_on=0;memset(rots,0,sizeof rots);filt_btn=hit_btn=anim_btn=portal_btn=0;add_layer_arrows(ui);add_overlay(lel_);}
  RET(r);}HOOK_END
 HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0;RET(ORIG());}HOOK_END
 
