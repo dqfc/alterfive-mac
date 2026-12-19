@@ -1,5 +1,5 @@
-AlterFive GDPS v1.3.1 - Mac build
-=================================
+AlterFive GDPS v1.4 - Mac build
+===============================
 Needs an Intel Mac with macOS 10.8 or later. Apple silicon Macs run it through Rosetta 2 (macOS offers to install it).
 
 First start: drag "AlterFive GDPS" onto Applications and open it there. It is not notarized by Apple, so macOS stops it the first time:
@@ -16,10 +16,12 @@ Controls: mouse click / Space / Up / W / ; / 6 / 7 = jump    Esc = back or pause
           Mouse wheel = scroll lists
           Practice mode: Z = place a checkpoint    X = delete the last one
           Practice mode in your own editor levels plays the level's music in sync
-Options window (main menu, gear button, Options; all the checkboxes are there):
+Options window (main menu, gear button, Options, or the gear in the pause menu; two pages, Next turns the page):
           Confirm Exit = ask before leaving a level
           Safe Noclip  = you cannot die, but nothing is saved: no progress, stars, achievements, verifying, attempts or jumps
           No Particles = hides the small square particles (trail, landing, explosions, portals, rings)
+          The rest (Percentage, Hide Attempts, Show Hitboxes, No Glow and so on) are v1.4's own options.
+          The pause menu has Music and SFX volume sliders.
 Settings: config.ini in the save folder (window size, fullscreen, fps_limit, vsync, show_fps, render resolution)
           The frame rate is unlimited. For a cooler, quieter Mac set fps_limit=144 or so; if you see tearing set vsync=1
           show_fps=1 shows a frame rate counter in the top left corner
@@ -53,6 +55,9 @@ Level files (.gmd, as used by GDShare)
   Export: the arrow under HELP on the page of one of your levels.
   Levels from newer Geometry Dash versions lose what this version does not have: newer objects, scaling, groups,
   most triggers, and custom songs. The game tells you how many objects were left out.
+
+Moving your save to another computer
+  Settings > Export data saves it as an .afsave file; Settings > Import loads one (on Mac or Windows)
 
 Importing a save from Android
   1. Export it with the AlterFive Save Exporter app (needs root access: BlueStacks with root turned on, or a rooted phone)

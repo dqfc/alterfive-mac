@@ -85,6 +85,7 @@ void call_ind(CPU*c,u32 a){
  case 0xffff0fc0:c->r[0]=InterlockedCompareExchange((LONG*)c->r[2],c->r[1],c->r[0])!=(LONG)c->r[0];return;
  case 0xffff0fa0:MemoryBarrier();return;
  case 0xffff0fe0:c->r[0]=(u32)c->tls;return;}
+ extern int host_cb(CPU*c,u32 a);if(host_cb(c,a))return;            /* buttons of the port's own */
  extern int jni_dispatch(CPU*c,u32 a);if(jni_dispatch(c,a))return;
  fatal("Bad jump to %08x from %s",a,sym_at(c->r[14]));}
 void bad_insn(CPU*c,u32 a){fatal("Undefined instruction at %08x (%s)",a,sym_at(a));}

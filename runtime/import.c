@@ -64,3 +64,29 @@ int import_pick(HWND owner,wchar_t*file,int n){const wchar_t*t=_wgetenv(L"AF_IMP
  o.lpstrFilter=L"AlterFive save package (*.afsave)\0*.afsave;*.zip\0All files\0*.*\0";o.Flags=OFN_FILEMUSTEXIST|OFN_HIDEREADONLY|OFN_NOCHANGEDIR|OFN_EXPLORER;
  return GetOpenFileNameW(&o);}
 #endif
+/* Export: the save as a package the Import button (and the Android companion app) reads. Files stored uncompressed. */
+static void w16(u8*p,u32 v){p[0]=v;p[1]=v>>8;}static void w32(u8*p,u32 v){w16(p,v);w16(p+2,v>>16);}
+const char*export_package(const wchar_t*file){
+ const char*fn[NF+1]={"manifest.txt",names[0],names[1],names[2]};u8*d[NF+1]={(u8*)"alterfive-save 1\n"};u32 s[NF+1]={17},crc[NF+1],off[NF+1],tot=22;const char*err=0;
+ for(int i=1;i<=NF&&!err;i++){char p[1400];path(p,"",fn[i]);FILE*f=u8open(p,"rb");if(!f){if(i==1)err="There is no save data yet.";continue;}
+  fseek(f,0,SEEK_END);long n=ftell(f);fseek(f,0,SEEK_SET);if(n<0||n>(long)MAXF||!(d[i]=malloc(n+1))||fread(d[i],1,n,f)!=(size_t)n)err="The save data could not be read.";else s[i]=n;fclose(f);}
+ for(int i=0;i<=NF;i++)if(d[i])tot+=30+46+2*strlen(fn[i])+s[i];
+ u8*z=err?0:calloc(1,tot),*q=z;if(!err&&!z)err="Out of memory.";
+ SYSTEMTIME t;GetLocalTime(&t);u32 dt=(t.wHour<<11|t.wMinute<<5|t.wSecond/2)|(u32)((t.wYear-1980)<<9|t.wMonth<<5|t.wDay)<<16;
+ for(int i=0;i<=NF&&!err;i++)if(d[i]){u32 nl=strlen(fn[i]);crc[i]=((u32 __cdecl(*)(u32,const u8*,u32))zf("crc32"))(0,d[i],s[i]);off[i]=q-z;
+  w32(q,0x04034b50);w16(q+4,10);w32(q+10,dt);w32(q+14,crc[i]);w32(q+18,s[i]);w32(q+22,s[i]);w16(q+26,nl);memcpy(q+30,fn[i],nl);memcpy(q+30+nl,d[i],s[i]);q+=30+nl+s[i];}
+ u8*cd=q;int cnt=0;
+ for(int i=0;i<=NF&&!err;i++)if(d[i]){u32 nl=strlen(fn[i]);w32(q,0x02014b50);w16(q+4,20);w16(q+6,10);w32(q+12,dt);w32(q+16,crc[i]);w32(q+20,s[i]);w32(q+24,s[i]);w16(q+28,nl);w32(q+42,off[i]);memcpy(q+46,fn[i],nl);q+=46+nl;cnt++;}
+ if(!err){w32(q,0x06054b50);w16(q+8,cnt);w16(q+10,cnt);w32(q+12,q-cd);w32(q+16,cd-z);q+=22;
+  wchar_t tmp[2100];_snwprintf(tmp,2100,L"%ls.tmp",file);tmp[2099]=0;FILE*f=_wfopen(tmp,L"wb");
+  if(!f)err="The file could not be created there.";else{int ok=fwrite(z,1,q-z,f)==(size_t)(q-z);if(fflush(f))ok=0;if(fclose(f))ok=0;
+   if(ok&&!MoveFileExW(tmp,file,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))ok=0;if(!ok){_wremove(tmp);err="The file could not be written.";}}}
+ LOG("export %s",err?err:"done");free(z);for(int i=1;i<=NF;i++)free(d[i]);return err;}
+#ifndef _WIN32
+int export_pick(HWND owner,wchar_t*file,int n){char p[4096];const char*t=getenv("AF_EXPORT");if(t)snprintf(p,sizeof p,"%s",t);else if(!plat_pick(1,"Export AlterFive save package","afsave","AlterFive save.afsave",p,sizeof p))return 0;return MultiByteToWideChar(CP_UTF8,0,p,-1,file,n);}
+#else
+int export_pick(HWND owner,wchar_t*file,int n){const wchar_t*t=_wgetenv(L"AF_EXPORT");if(t){wcsncpy(file,t,n-1);file[n-1]=0;return 1;}
+ wcsncpy(file,L"AlterFive save.afsave",n);OPENFILENAMEW o;memset(&o,0,sizeof o);o.lStructSize=sizeof o;o.hwndOwner=owner;o.lpstrFile=file;o.nMaxFile=n;o.lpstrTitle=L"Export AlterFive save package";
+ o.lpstrFilter=L"AlterFive save package (*.afsave)\0*.afsave\0All files\0*.*\0";o.lpstrDefExt=L"afsave";o.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY|OFN_NOCHANGEDIR|OFN_EXPLORER;
+ return GetSaveFileNameW(&o);}
+#endif

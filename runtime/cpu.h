@@ -3,7 +3,7 @@
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 typedef int8_t s8; typedef int16_t s16; typedef int32_t s32; typedef int64_t s64;
 /* Guest CPU state, one per thread. Guest addresses are host addresses. */
-typedef struct CPU { u32 r[16]; u32 tl; u32 fl[4]; u32 s[32]; u32 unw, resume_pc, resume_sp, rr[16]; u32 tls[64]; void*stack; int tid; } CPU;
+typedef struct CPU { u32 r[16]; u32 tl; u32 fl[4]; u32 s[32]; u32 unw, resume_pc, resume_sp, rr[16]; u32 tls[64]; void*stack; int tid; u32 fpscr; } CPU;
 #define R(n) (c->r[n])
 #define UNLIKELY(x) __builtin_expect(!!(x),0)
 typedef struct __attribute__((packed,may_alias)) {u32 v;} pu32; typedef struct __attribute__((packed,may_alias)) {u16 v;} pu16;

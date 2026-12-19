@@ -201,10 +201,42 @@ static void jtouch(int down){touch(down?0:2,1,W*0.5f,H_*0.01f);static int t=-1;i
 static void jump_down(int k){k&=255;if(jheld[k]||!level_in_front())return;if(jcount)jtouch(0);jheld[k]=1;jcount++;jtouch(1);}
 static void jump_up(int k){k&=255;if(!jheld[k])return;jheld[k]=0;if(!--jcount)jtouch(0);}
 static void jump_clear(void){if(!jcount)return;memset(jheld,0,sizeof jheld);jcount=0;jtouch(0);}
+/* v1.4 overwrote v1.3.1's grid drawing hook with other code but left the editor grid's vtable pointing at it (into the middle
+   of a function, which crashes the editor): point it back at the game's own DrawGridLayer::draw */
+static void fix_stale(void){u32 slot=G__ZTV13DrawGridLayer+0x114;
+ if(M32(slot)==0x501ee2adu&&M8(0x501ee2adu)!=0xb5){M32(slot)=G__ZN13DrawGridLayer4drawEv;LOG("editor grid: using the game's own drawing");}}
+/* Buttons of the port's own: a menu selector is a guest code address, so these addresses (never mapped) lead back here via call_ind */
+#define CB_BASE 0x5E000000u
+typedef struct Pt{u32 v[6];float x,y;}Pt;static Pt win_size(void);
+static void(*cbs[32])(CPU*);static u32 ncb;
+static u32 cb_addr(void(*f)(CPU*)){for(u32 i=0;i<ncb;i++)if(cbs[i]==f)return CB_BASE+4*i;if(ncb>=32)fatal("too many callbacks");cbs[ncb]=f;return CB_BASE+4*ncb++;}
+int host_cb(CPU*c,u32 a){a&=~1u;if(a>=CB_BASE&&a<CB_BASE+4*ncb){cbs[(a-CB_BASE)/4](c);return 1;}return 0;}
+/* v1.4 keeps its options as floats in CCUserDefault ("gdps_..."), reading them every frame and never saving them.
+   Here they live in memory and in settings.ini [v1.4]; its Noclip, Confirm Exit and No Particles stay off (the port has its own). */
+typedef struct{const char*k;float v;int set,ini,off;}V14;
+static V14 v14[40]={{"gdps_hideAttempts",0,0,1},{"gdps_hidePractice",0,0,1},{"gdps_percentage",0,0,1},{"gdps_hitboxes",0,0,1},{"gdps_pmSync",0,0,1},
+ {"gdps_noglow",0,0,1},{"gdps_nopulse",0,0,1},{"gdps_music_vol",0,0,1},{"gdps_sfx_vol",0,0,1},
+ {"gdps_noclip",0,0,0,1},{"gdps_confirmExit",0,0,0,1},{"gdps_noparticles",0,0,0,1},{"gdps_noParticles",0,0,0,1}};
+static void settings_path(wchar_t*w);
+static V14*v14_find(const char*k){int i=0;for(;i<40&&v14[i].k;i++)if(!strcmp(v14[i].k,k))return &v14[i];if(i==40)return 0;v14[i].k=_strdup(k);return &v14[i];}
+static void v14_load(void){wchar_t w[1200],n[64];settings_path(w);for(int i=0;i<40&&v14[i].k;i++)if(v14[i].ini){MultiByteToWideChar(CP_UTF8,0,v14[i].k+5,-1,n,64);
+ int x=GetPrivateProfileIntW(L"v1.4",n,-1,w);if(x>=0){v14[i].v=x/1000.f;v14[i].set=1;}}}
+static void v14_put(V14*e,float v){e->v=v;e->set=1;if(!e->ini)return;wchar_t w[1200],n[64],t[16];settings_path(w);MultiByteToWideChar(CP_UTF8,0,e->k+5,-1,n,64);
+ _snwprintf(t,16,L"%d",(int)(v*1000+.5f));t[15]=0;WritePrivateProfileStringW(L"v1.4",n,t,w);}
+static float v14_get(const char*k,float d){V14*e=v14_find(k);return !e?d:e->off?0:e->set?e->v:d;}
+void f_501bf03c(CPU*);void f_501bf140(CPU*);void f_501befa8(CPU*);void f_501bf170(CPU*);
+O(_ZN7cocos2d13CCUserDefault14getFloatForKeyEPKcf){if(!strncmp(S(1),"gdps_",5)){R(0)=f2u(v14_get(S(1),u2f(A(2))));return;}f_501bf03c(c);}
+O(_ZN7cocos2d13CCUserDefault14setFloatForKeyEPKcf){if(!strncmp(S(1),"gdps_",5)){V14*e=v14_find(S(1));if(e)v14_put(e,u2f(A(2)));return;}f_501bf140(c);}
+O(_ZN7cocos2d13CCUserDefault13getBoolForKeyEPKcb){if(!strncmp(S(1),"gdps_",5)){R(0)=v14_get(S(1),A(2)&255?1.f:0.f)!=0;return;}f_501befa8(c);}
+O(_ZN7cocos2d13CCUserDefault13setBoolForKeyEPKcb){if(!strncmp(S(1),"gdps_",5)){V14*e=v14_find(S(1));if(e)v14_put(e,A(2)&255?1.f:0.f);return;}f_501bf170(c);}
+static void v14_flip(const char*k){V14*e=v14_find(k);if(e){v14_put(e,v14_get(k,0)!=0?0.f:1.f);LOG("setting %s = %g",k,e->v);}}
+#define V14CB(n,k) static void cb_##n(CPU*c){v14_flip(k);}
+V14CB(hide_att,"gdps_hideAttempts")V14CB(hide_prac,"gdps_hidePractice")V14CB(percent,"gdps_percentage")V14CB(hitbox,"gdps_hitboxes")
+V14CB(pmsync,"gdps_pmSync")V14CB(noglow,"gdps_noglow")V14CB(nopulse,"gdps_nopulse")
 /* the port's own switches in the options menu, kept in <save dir>\settings.ini */
 static int confirm_exit=1,noclip,no_particles;static u32 frame_no;
 static void settings_path(wchar_t*w){char p[1100];snprintf(p,sizeof p,"%s" SEP "settings.ini",save_dir);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1200);}
-static void settings_load(void){wchar_t w[1200];settings_path(w);confirm_exit=GetPrivateProfileIntW(L"options",L"confirm_exit",1,w)!=0;noclip=GetPrivateProfileIntW(L"options",L"safe_noclip",0,w)!=0;no_particles=GetPrivateProfileIntW(L"options",L"no_particles",0,w)!=0;}
+static void settings_load(void){wchar_t w[1200];settings_path(w);v14_load();confirm_exit=GetPrivateProfileIntW(L"options",L"confirm_exit",1,w)!=0;noclip=GetPrivateProfileIntW(L"options",L"safe_noclip",0,w)!=0;no_particles=GetPrivateProfileIntW(L"options",L"no_particles",0,w)!=0;}
 static void setting_flip(int*v,const wchar_t*key){wchar_t w[1200];settings_path(w);*v=!*v;WritePrivateProfileStringW(L"options",key,*v?L"1":L"0",w);LOG("setting %ls = %d",key,*v);}
 /* leaving a level (pause menu exit button, or Esc there) asks first, using the game's own alert box */
 void f_5014bf90(CPU*);                       /* the original PauseLayer::onQuit */
@@ -226,7 +258,13 @@ void f_501658f4(CPU*);                       /* the original OptionsLayer::custo
    them one by one: note the two columns and make none. The callbacks of the port's own two reuse methods whose buttons never
    appear here: Game Center and Google+ sign-out. */
 void f_50165600(CPU*);void f_5010a974(CPU*);void f_50168100(CPU*);
-static int in_setup,in_options;static float colx[2];static u32 opt_btn[4];
+static int in_setup,in_options;static float colx[2];
+/* two pages of four rows; the window's Next arrow turns the page */
+#define OPT_TOP 208.f
+#define OPT_STEP 40.f
+#define OPT_COL0 160.f
+#define OPT_COL1 20.f
+static u32 opt_nodes[2][16],opt_n[2],opt_page,opt_next,opt_fill;static u32 opt_btn[4];
 O(_ZN12OptionsLayer18createToggleButtonESsMN7cocos2d8CCObjectEFvPS1_EbPNS0_6CCMenuENS0_7CCPointE){
  if(!in_setup){f_50165600(c);return;}
  if(in_setup<3)colx[in_setup-1]=u2f(M32(A(6)+0x18));in_setup++;}
@@ -239,7 +277,9 @@ static void add_toggle(u32 self,u32 menu,const char*name,u32 fn,int on,float x,f
  guest(G__ZN12OptionsLayer18createToggleButtonESsMN7cocos2d8CCObjectEFvPS1_EbPNS0_6CCMenuENS0_7CCPointE,7,self,&sp,fn,0,!on,menu,pt);   /* the game, too, passes "off" here */
  /* that placed the box as seen on the screen, but the menu is still sliding in: put it where the game's own boxes are, relative to the menu */
  u32 box=guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,menu));
- guest(G__ZN7cocos2d6CCNode11setPositionEff,3,box,f2u(x-u2f(guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,menu))),f2u(y-u2f(guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,menu))));}
+ guest(G__ZN7cocos2d6CCNode11setPositionEff,3,box,f2u(x-u2f(guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,menu))),f2u(y-u2f(guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,menu))));
+ if(in_options>1){u32 lab=guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,M32(self+0x1f8)));u32 pg=opt_fill,*n=&opt_n[pg];
+  if(*n<15){opt_nodes[pg][(*n)++]=box;opt_nodes[pg][(*n)++]=lab;}if(pg){guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,box,0);guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,lab,0);}}}
 /* Engine bug: a menu that closes while the mouse is held, after being dragged off a button, resets a button it no longer has */
 void f_501a8828(CPU*);
 O(_ZN7cocos2d6CCMenu6onExitEv){u32 m=A(0);if(M32(m+0x148)==1&&!M32(m+0x14c))M32(m+0x148)=0;f_501a8828(c);}
@@ -253,41 +293,66 @@ O(_ZN7cocos2d20CCParticleSystemQuad4drawEv){
   if(at!=frame_no){at=frame_no;square=guest(G__ZN7cocos2d14CCTextureCache13textureForKeyEPKc,2,guest(G__ZN7cocos2d14CCTextureCache18sharedTextureCacheEv,0),(u32)"square.png");}
   if(square&&guest(G__ZN7cocos2d16CCParticleSystem10getTextureEv,1,self)==square)return;R(0)=self;}
  f_501b28cc(c);}
+static int want_export;static void cb_export(CPU*c){want_export=1;}
+static void cb_page(CPU*c){opt_page^=1;for(int p=0;p<2;p++)for(u32 i=0;i<opt_n[p];i++)guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,opt_nodes[p][i],p==opt_page);
+ if(opt_next){u32 b=guest(G__ZN7cocos2d16CCMenuItemSprite14getNormalImageEv,1,opt_next);if(b&&M32(b)==G__ZTV12ButtonSprite+8)guest(G__ZN12ButtonSprite9setStringEPKc,2,b,(u32)(opt_page?"Back":"Next"));}}
+/* settings page: v1.4's grid of four buttons stays; its "Export data" button exports a save package, and "Import" goes beside it */
 void o__ZN12OptionsLayer11customSetupEv(CPU*c){u32 self=R(0);in_setup=1;memset(opt_btn,0,sizeof opt_btn);f_501658f4(c);in_setup=0;if(c->unw)return;u32 r0=R(0);
- u32 old=M32(self+0x20c),sp=guest(G__ZN12ButtonSprite6createEPKciifb,5,(u32)"Import",130,0,f2u(1.f),1);
- u32 it=guest(G__ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,5,sp,0,self,G__ZN12OptionsLayer10onGPSignInEv,0);
- u32 par=guest(G__ZN7cocos2d6CCNode9getParentEv,1,old);
- guest(M32(M32(par)+0xec),2,par,it);guest(G__ZN7cocos2d6CCNode11setPositionEff,3,it,guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,old),guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,old));
- guest(M32(M32(old)+0x74),2,old,0);M32(self+0x20c)=it;
- /* three rows of buttons, spread over the space the checkboxes left */
- static const float down[4]={38,38,45,45};for(int k=0;k<5;k++){u32 b=k<4?opt_btn[k]?guest(G__ZN7cocos2d6CCNode9getParentEv,1,opt_btn[k]):0:it;
-  if(b)guest(G__ZN7cocos2d6CCNode11setPositionEff,3,b,guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,b),f2u(u2f(guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,b))-(k<4?down[k]:-33.f)));}
+ u32 ex=M32(self+0x20c);if(ex){guest(G__ZN7cocos2d10CCMenuItem9setTargetEPNS_8CCObjectEMS1_FvS2_E,4,ex,self,cb_addr(cb_export),0);
+  u32 sp=guest(G__ZN12ButtonSprite6createEPKciifb,5,(u32)"Import",80,0,f2u(.8f),1);
+  u32 it=guest(G__ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,5,sp,0,self,G__ZN12OptionsLayer10onGPSignInEv,0);
+  u32 par=guest(G__ZN7cocos2d6CCNode9getParentEv,1,ex);guest(M32(M32(par)+0xec),2,par,it);
+  float x=u2f(guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,ex)),y=u2f(guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,ex));
+
+  guest(G__ZN7cocos2d6CCNode11setPositionEff,3,ex,f2u(x+55),f2u(y));guest(G__ZN7cocos2d6CCNode11setPositionEff,3,it,f2u(x-75),f2u(y));}
  R(0)=r0;}
 static u32 child_of(u32 node,u32 vt);
 /* the Options button: what "Rate" did for the Supporter achievement, then the "How to play" window with the checkboxes in it.
    TutorialLayer: +0x1c8 contents, +0x1b0 its button menu, +0x1d4 the Next button. OptionsLayer +0x1f8: where checkbox labels go */
 O(_ZN13TutorialLayer8loadPageEi){if(!in_options)f_50168100(c);}
-O(_ZN12OptionsLayer6onRateEv){u32 self=A(0),gm=guest(G__ZN11GameManager11sharedStateEv,0);
- guest(G__ZN11GameManager14setDidRateGameEb,2,gm,1);guest(G__ZN11GameManager23reportAchievementWithIDEPKcib,4,gm,(u32)"geometry.ach.rate",100,0);
+static void options_window(u32 self){u32 gm=guest(G__ZN11GameManager11sharedStateEv,0);
  in_options=1;u32 w=guest(G__ZN13TutorialLayer6createEv,0);in_options=0;if(!w)return;
  u32 box=M32(w+0x1c8),menu=M32(w+0x1b0),ch=guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,box);
  for(u32 i=guest(G__ZN7cocos2d7CCArray5countEv,1,ch);i-->0;){u32 o=guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,ch,i);if(M32(o)==G__ZTVN7cocos2d13CCLabelBMFontE+8)guest(G__ZN7cocos2d13CCLabelBMFont9setStringEPKc,2,o,(u32)"Options");}
- guest(M32(M32(M32(w+0x1d4))+0x74),2,M32(w+0x1d4),0);
+ opt_next=M32(w+0x1d4);opt_page=0;opt_n[0]=opt_n[1]=0;opt_fill=0;in_options=2;
+ if(opt_next){guest(G__ZN7cocos2d10CCMenuItem9setTargetEPNS_8CCObjectEMS1_FvS2_E,4,opt_next,self,cb_addr(cb_page),0);   /* below the last row */
+  guest(G__ZN7cocos2d6CCNode11setPositionEff,3,opt_next,guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,opt_next),f2u(u2f(guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,opt_next))-22.f));guest(G__ZN7cocos2d6CCNode8setScaleEf,2,guest(G__ZN7cocos2d16CCMenuItemSprite14getNormalImageEv,1,opt_next),f2u(.8f));}
  u32 labels=M32(self+0x1f8);M32(self+0x1f8)=box;
-#define ROW(i) (203.f-44.f*(i))
+#define ROW(i) (OPT_TOP-OPT_STEP*(i))
+ Pt ws=win_size();colx[0]=ws.x/2-OPT_COL0;colx[1]=ws.x/2+OPT_COL1;
+#define V(k) (v14_get(k,0)!=0)
  add_toggle(self,menu,"Music",G__ZN12OptionsLayer7onMusicEv,M8(gm+0x171),colx[0],ROW(0));
  add_toggle(self,menu,"SFX",G__ZN12OptionsLayer4onFXEv,M8(gm+0x172),colx[1],ROW(0));
  add_toggle(self,menu,"Auto-Checkpoints",G__ZN12OptionsLayer17onAutoCheckpointsEv,guest(G__ZNK11GameManager18getAutoCheckpointsEv,1,gm)&255,colx[0],ROW(1));
  add_toggle(self,menu,"Auto-Retry",G__ZN12OptionsLayer11onAutoRetryEv,guest(G__ZNK11GameManager17getAutoRetryLevelEv,1,gm)&255,colx[1],ROW(1));
- add_toggle(self,menu,"Confirm Exit",G__ZN12OptionsLayer4onGCEv,confirm_exit,colx[0],ROW(2));
- add_toggle(self,menu,"Safe Noclip",G__ZN12OptionsLayer11onGPSignOutEv,noclip,colx[1],ROW(2));
- add_toggle(self,menu,"No Particles",G__ZN12OptionsLayer15onRecordReplaysEv,no_particles,colx[0],ROW(3));
+ add_toggle(self,menu,"Progress Bar",G__ZN12OptionsLayer13onProgressBarEv,guest(G__ZNK11GameManager18getShowProgressBarEv,1,gm)&255,colx[0],ROW(2));
+ add_toggle(self,menu,"Percentage",cb_addr(cb_percent),V("gdps_percentage"),colx[1],ROW(2));
+ add_toggle(self,menu,"Confirm Exit",G__ZN12OptionsLayer4onGCEv,confirm_exit,colx[0],ROW(3));
+ add_toggle(self,menu,"Safe Noclip",G__ZN12OptionsLayer11onGPSignOutEv,noclip,colx[1],ROW(3));
+ opt_fill=1;
+ add_toggle(self,menu,"Hide Attempts",cb_addr(cb_hide_att),V("gdps_hideAttempts"),colx[0],ROW(0));
+ add_toggle(self,menu,"Hide Practice Buttons",cb_addr(cb_hide_prac),V("gdps_hidePractice"),colx[1],ROW(0));
+ add_toggle(self,menu,"Show Hitboxes",cb_addr(cb_hitbox),V("gdps_hitboxes"),colx[0],ROW(1));
+ add_toggle(self,menu,"Practice Music Sync",cb_addr(cb_pmsync),V("gdps_pmSync"),colx[1],ROW(1));
+ add_toggle(self,menu,"No Particles",G__ZN12OptionsLayer15onRecordReplaysEv,no_particles,colx[0],ROW(2));
+ add_toggle(self,menu,"No Glow",cb_addr(cb_noglow),V("gdps_noglow"),colx[1],ROW(2));
+ add_toggle(self,menu,"No Audio Scale",cb_addr(cb_nopulse),V("gdps_nopulse"),colx[0],ROW(3));
+ in_options=0;
  M32(self+0x1f8)=labels;guest(M32(M32(w)+0x184),1,w);
  /* the achievement banner slides in on the same layer: keep it in front of the window */
  u32 par=guest(G__ZN7cocos2d6CCNode9getParentEv,1,w),bar=par?child_of(par,G__ZTV14AchievementBar):0;
  if(bar)guest(G__ZN7cocos2d6CCNode12reorderChildEPS0_i,3,par,bar,guest(G__ZN7cocos2d6CCNode9getZOrderEv,1,w)+1);}
+O(_ZN12OptionsLayer6onRateEv){u32 self=A(0),gm=guest(G__ZN11GameManager11sharedStateEv,0);
+ guest(G__ZN11GameManager14setDidRateGameEb,2,gm,1);guest(G__ZN11GameManager23reportAchievementWithIDEPKcib,4,gm,(u32)"geometry.ach.rate",100,0);options_window(self);}
+/* v1.4's own options window, which the pause menu's gear opens: the port's window instead. Its checkboxes belong to an
+   OptionsLayer, so one is made (never shown) and kept. */
+void o_v14_options(CPU*c){static u32 ol;if(!ol){ol=guest(G__ZN12OptionsLayer6createEv,0);if(!ol)return;guest(G__ZN7cocos2d8CCObject6retainEv,1,ol);}options_window(ol);}
 void o__ZN12OptionsLayer10onGPSignInEv(CPU*c){want_import=1;}   /* handled between frames: the file dialog runs its own message loop */
 int import_pick(HWND,wchar_t*,int);const char*import_package(const wchar_t*);void import_apply(void);
+int export_pick(HWND,wchar_t*,int);const char*export_package(const wchar_t*);
+static void do_export(void){wchar_t f[2048];guest(G__ZN11AppDelegate11trySaveGameEv,1,guest(G__ZN11AppDelegate3getEv,0));if(!export_pick(win,f,2048))return;const char*e=export_package(f);
+ u32 a=guest(G__ZN12FLAlertLayer6createEP20FLAlertLayerProtocolPKcS3_S3_S3_f,6,0,(u32)(e?"Export Failed":"Export"),(u32)(e?e:"<cg>Save exported!</c> Use Import on another computer to load it."),(u32)"OK",0,f2u(320.f));
+ if(a)guest(M32(M32(a)+0x184),1,a);}
 static void do_import(void){wchar_t f[2048];if(!import_pick(win,f,2048))return;const char*e=import_package(f);import_delegate[0]=G__ZTV20FLAlertLayerProtocol+8;
  u32 a=guest(G__ZN12FLAlertLayer6createEP20FLAlertLayerProtocolPKcS3_S3_S3_f,6,e?0:(u32)import_delegate,(u32)(e?"Import Failed":"Import"),(u32)(e?e:"<cg>Successfully imported!</c> Please restart the game."),(u32)"OK",0,f2u(320.f));
  if(a)guest(M32(M32(a)+0x184),1,a);}
@@ -345,7 +410,14 @@ O(_ZN16GameStatsManager13incrementStatEPKc){if(!no_record)f_50164660(c);}
 O(_ZN11GJGameLevel11setAttemptsEi){if(!no_record)f_50156eda(c);}
 O(_ZN9PlayLayer10resetLevelEv){u32 pl=A(0);no_record+=noclip;f_50135d74(c);no_record-=noclip;if(!c->unw)sync_music(pl);}
 O(_ZN9PlayLayer6resumeEv){u32 pl=A(0);f_501361b4(c);if(!c->unw)sync_music(pl);}
-O(_ZN9PlayLayer13destroyPlayerEv){if(noclip)return;u32 pl=A(0),p=M32(pl+0x250);int dies=!guest(M32(M32(p)+0x320),1,p)&&!M8(pl+0x1c0);R(0)=pl;f_50133c2c(c);
+#ifdef AF_OWNER
+static u32 owner_won;   /* the PlayLayer finished with F6: nothing kills its player any more */
+#endif
+O(_ZN9PlayLayer13destroyPlayerEv){if(noclip)return;
+#ifdef AF_OWNER
+ if(A(0)==owner_won)return;
+#endif
+ u32 pl=A(0),p=M32(pl+0x250);int dies=!guest(M32(M32(p)+0x320),1,p)&&!M8(pl+0x1c0);R(0)=pl;f_50133c2c(c);
  if(!c->unw&&dies&&M8(pl+0x279)&&editor_level(pl))guest(G__ZN13CocosDenshion17SimpleAudioEngine19stopBackgroundMusicEb,2,guest(G__ZN13CocosDenshion17SimpleAudioEngine12sharedEngineEv,0),0);}
 /* ---- level editor shortcuts */
 static u32 child_of(u32 node,u32 vt){u32 ch=node?guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,node):0;if(!ch)return 0;
@@ -375,7 +447,6 @@ static int editor_key(WPARAM w,int rep){u32 ui=editor_ui();if(!ui)return 0;if(!e
 static void key(int k);
 static void escape(void){u32 ui=kbd?0:editor_ui();if(ui&&editor_front())guest(G__ZN8EditorUI7onPauseEv,1,ui);else key(4);}
 /* ---- mouse wheel: scrolls the list under the cursor, Ctrl+wheel zooms the editor. Points are 0x20 byte objects with x at +0x18 */
-typedef struct{u32 v[6];float x,y;}Pt;
 static u32 director(void){return guest(G__ZN7cocos2d10CCDirector14sharedDirectorEv,0);}
 static Pt to_node(u32 n,float x,float y){Pt p={{0},x,y},r={{0}};guest(G__ZN7cocos2d6CCNode18convertToNodeSpaceERKNS_7CCPointE,3,(u32)&r,n,(u32)&p);return r;}
 static Pt to_world(u32 n,float x,float y){Pt p={{0},x,y},r={{0}};guest(G__ZN7cocos2d6CCNode19convertToWorldSpaceERKNS_7CCPointE,3,(u32)&r,n,(u32)&p);return r;}
@@ -579,11 +650,32 @@ static void presence(void){static DWORD next,seen;static u32 was=1;static long l
   if(by&&*by)snprintf(b,sizeof b,"%.120s by %.60s",name,by);else snprintf(b,sizeof b,"%.120s",name);}
  else if(ed)strcpy(b,"In the editor");
  if(key!=was||strcmp(b,old)){was=key;strcpy(old,b);since=key?now:begun;seen=GetTickCount();}else if(GetTickCount()-seen>=1000)discord_set(b,since);}
+#ifdef AF_OWNER
+/* ---- Owner build only (./build.sh owner, never in dist/): F6 completes the level in front as if the end was reached, with its
+   stars, percentage and verification; F7 / Shift+F7 add 10 / 100 to the stars stat ("6") and send the leaderboard score. */
+static void owner_complete(void){u32 sc=M32(director()+0x70),ch=sc?guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,sc):0;
+ u32 top=ch&&guest(G__ZN7cocos2d7CCArray5countEv,1,ch)?guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,ch):0;
+ const char*why=!top||M32(top)!=G__ZTV9PlayLayer+8?"no level in front":M8(top+0x2bd)||M8(top+0x2bc)?"already finished":
+  M8(top+0x279)?"practice mode":noclip?"Safe Noclip is on (it would complete in test mode)":0;
+ if(why){LOG("owner: complete refused, %s",why);MessageBeep(MB_ICONWARNING);return;}
+ LOG("owner: completing the level");owner_won=top;guest(G__ZN9PlayLayer13levelCompleteEv,1,top);}
+static void owner_stars(int n){
+ if(child_of(M32(director()+0x70),G__ZTV9PlayLayer)){MessageBeep(MB_ICONWARNING);return;}   /* not during a level */
+ u32 gs=guest(G__ZN16GameStatsManager11sharedStateEv,0);guest(G__ZN16GameStatsManager13incrementStatEPKci,3,gs,(u32)"6",n);
+ int now=(int)guest(G__ZN16GameStatsManager7getStatEPKc,2,gs,(u32)"6");LOG("owner: +%d stars, %d now",n,now);
+ guest(G__ZN16GameLevelManager15updateUserScoreEv,1,guest(G__ZN16GameLevelManager11sharedStateEv,0));
+ static char t[160];snprintf(t,sizeof t,"<cy>+%d</c> stars, <cg>%d</c> in total.\nThe leaderboard score has been sent.",n,now);
+ u32 a=guest(G__ZN12FLAlertLayer6createEP20FLAlertLayerProtocolPKcS3_S3_S3_f,6,0,(u32)"Owner",(u32)t,(u32)"OK",0,f2u(300.f));
+ if(a)guest(M32(M32(a)+0x184),1,a);}
+#endif
 extern volatile LONG crashed;
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready&&!crashed)switch(m){
  case WM_LBUTTONDOWN:SetCapture(h);mdown=1;mpos(l,&x,&y);touch(0,0,x,y);return 0;case WM_LBUTTONUP:if(mdown){mdown=0;ReleaseCapture();mpos(l,&x,&y);touch(2,0,x,y);}return 0;case WM_MOUSEMOVE:if(mdown){mpos(l,&x,&y);touch(1,0,x,y);}return 0;
  case WM_MOUSEWHEEL:{POINT p={GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(h,&p);mpos(MAKELPARAM(p.x,p.y),&x,&y);wheel(GET_WHEEL_DELTA_WPARAM(w),x,y,!!(LOWORD(w)&MK_CONTROL));return 0;}
  case WM_KEYDOWN:if(w=='P'&&HELD(VK_CONTROL)&&!HELD(VK_SHIFT)&&!HELD(VK_MENU)&&!kbd&&child_of(M32(director()+0x70),G__ZTV9MenuLayer)){if(!(l&1<<30))open_url("https://google.com/search?q=bird&udm=2");return 0;}
+#ifdef AF_OWNER
+  if(!kbd&&(w==VK_F6||w==VK_F7)){if(!(l&1<<30)){if(w==VK_F6)owner_complete();else owner_stars(HELD(VK_SHIFT)?100:10);}return 0;}
+#endif
   if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
  case WM_KEYUP:jump_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
  case WM_SYSCHAR:if(strchr("qedQED\r",(int)w))return 0;break;case WM_SYSCOMMAND:if((w&0xfff0)==SC_KEYMENU&&!l)return 0;break;   /* releasing Alt must not open the window menu */
@@ -620,9 +712,15 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
 #endif
   if(H_<720)H_=720;W=H_*16/9;}
  for(int i=0;i<240;i++)envvt[i]=JB+4*i;for(int i=0;i<8;i++)vmvt[i]=JB+4*(240+i);env_=(u32)envvt;vm_=(u32)vmvt;
- import_apply();settings_load();discord_init(ini);load_modules();cur=new_cpu(8<<20);
+ import_apply();settings_load();discord_init(ini);load_modules();fix_stale();cur=new_cpu(8<<20);
 #ifdef _WIN32
- WNDCLASSW wc={CS_OWNDC,proc,0,0,hi,LoadIconA(hi,(char*)1),LoadCursorA(0,IDC_ARROW),0,0,L"AlterFiveGDPS"};RegisterClassW(&wc);RECT r={0,0,ww,wh};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,0);win=CreateWindowW(wc.lpszClassName,L"AlterFive GDPS",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,0,0,hi,0);GetClientRect(win,&r);cw=r.right;ch_=r.bottom;
+ WNDCLASSW wc={CS_OWNDC,proc,0,0,hi,LoadIconA(hi,(char*)1),LoadCursorA(0,IDC_ARROW),0,0,L"AlterFiveGDPS"};RegisterClassW(&wc);RECT r={0,0,ww,wh};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,0);win=CreateWindowW(wc.lpszClassName,
+#ifdef AF_OWNER
+  L"AlterFive GDPS (Owner)",
+#else
+  L"AlterFive GDPS",
+#endif
+  WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,0,0,hi,0);GetClientRect(win,&r);cw=r.right;ch_=r.bottom;
 #else
  cw=plat_w;ch_=plat_h;
 #endif
@@ -638,7 +736,7 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
 #endif
   }if(quit)break;presence();
   if(!active&&MINIMIZED()){Sleep(30);continue;}
-  script(fr);if(want_import){want_import=0;do_import();}gmd_step();wheel_step();LARGE_INTEGER a,z;QueryPerformanceCounter(&a);guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender,1,(u32)&env_);QueryPerformanceCounter(&z);work+=(double)(z.QuadPart-a.QuadPart)/f.QuadPart;present();fr++;frame_no++;
+  script(fr);if(want_import){want_import=0;do_import();}if(want_export){want_export=0;do_export();}gmd_step();wheel_step();LARGE_INTEGER a,z;QueryPerformanceCounter(&a);guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender,1,(u32)&env_);QueryPerformanceCounter(&z);work+=(double)(z.QuadPart-a.QuadPart)/f.QuadPart;present();fr++;frame_no++;
   {static int n;n++;QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t-t0>=10){LOG("%.1f fps, %.2f ms/frame in game code",n/(t-t0),work/n*1000);t0=t;work=0;n=0;}}
   double iv=active||interval>1.0/60?interval:1.0/60;   /* in the background 60 is plenty */
   if(iv>0){next+=iv;for(;;){QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t>next+0.1)next=t;if(t>=next-0.0005)break;Sleep(next-t>0.002?1:0);}}}
