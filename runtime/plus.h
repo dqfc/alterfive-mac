@@ -1,0 +1,80 @@
+/* AlterFive Plus: game features written once, built two ways.
+   Desktop (PLUS_DESKTOP): part of the Windows/Mac runtime; game functions run translated, through guest().
+   Android (PLUS_ANDROID): a small ARM library, libafplus.so, loaded next to libgame.so; game functions are called directly.
+
+   G(sym, args...)     call a libgame function by its mangled name, with up to 8 word arguments; returns r0
+   VCALL(o, off, ...)  call virtual function at vtable offset off on object o
+   M32/M8/F32          read or write game memory (pointers are 32-bit words on both)
+   HOOK(sym) ... HOOK_END   replace a libgame function; ARG(i) is its i-th argument word, ORIG() runs the original
+                            with the same arguments and gives r0, RET(v) returns v
+   CB(name) ... CB_END      a selector for menus and schedulers: SELF is the target, SENDER the button (or dt bits);
+                            SEL(name) is the value to pass as the selector's function word */
+#ifndef PLUS_H
+#define PLUS_H
+#ifndef PLUS_ANDROID
+#define PLUS_DESKTOP
+#endif
+#include <stdint.h>
+
+#ifdef PLUS_DESKTOP
+#include <string.h>
+#include <math.h>
+#include "rt.h"
+#include "../gen/syms.h"
+#include "../gen/plus_orig.h"
+#define SYM(s) G_##s
+#define NARG_(a,b,c,d,e,f,g,h,i,n,...) n
+#define NARG(...) NARG_(_ __VA_OPT__(,) __VA_ARGS__,8,7,6,5,4,3,2,1,0)
+#define CALLF(f,...) guest((f),NARG(__VA_ARGS__) __VA_OPT__(,) __VA_ARGS__)
+u32 plus_cb_addr(void(*f)(CPU*));
+#define HOOK(s) void o_##s(CPU*c){u32 _s[4]={R(0),R(1),R(2),R(3)};void(*const _orig)(CPU*)=ORIG_##s;
+#define HOOK_END }
+#define ARG(i) ((i)<4?_s[i]:A(i))
+#define ORIG() ({R(0)=_s[0];R(1)=_s[1];R(2)=_s[2];R(3)=_s[3];_orig(c);if(c->unw)return;R(0);})
+#define RET(v) do{R(0)=(v);return;}while(0)
+#define RETV() return
+#define CB(n) static void n(CPU*c){u32 SELF=R(0),SENDER=R(1);(void)SELF;(void)SENDER;
+#define CB_END }
+#define SEL(n) plus_cb_addr(n)
+#define PLOG(...) LOG(__VA_ARGS__)
+void plus_line_width(float);
+#define GL_LINE_WIDTH(w) plus_line_width(w)
+#else /* PLUS_ANDROID: built without the NDK, so the few libc functions used are declared here */
+typedef __SIZE_TYPE__ size_t;
+void*memcpy(void*,const void*,size_t);void*memset(void*,int,size_t);char*strchr(const char*,int);size_t strlen(const char*);
+int snprintf(char*,size_t,const char*,...);int atoi(const char*);void qsort(void*,size_t,size_t,int(*)(const void*,const void*));
+float floorf(float);
+typedef uint32_t u32;typedef uint16_t u16;typedef uint8_t u8;typedef int32_t s32;
+static inline u32 f2u(float f){u32 u;memcpy(&u,&f,4);return u;}
+static inline float u2f(u32 u){float f;memcpy(&f,&u,4);return f;}
+#define M32(a) (*(volatile u32*)(uintptr_t)(a))
+#define M16(a) (*(volatile u16*)(uintptr_t)(a))
+#define M8(a)  (*(volatile u8*)(uintptr_t)(a))
+#include "plus_syms.h"      /* generated: u32 sym__Z...; one per name used here, filled in at load */
+#define SYM(s) sym_##s
+typedef u32(*fn8)(u32,u32,u32,u32,u32,u32,u32,u32);
+#define PAD8_(a,b,c,d,e,f,g,h,...) a,b,c,d,e,f,g,h
+#define PAD8(...) PAD8_(__VA_ARGS__ __VA_OPT__(,) 0,0,0,0,0,0,0,0,0)
+#define CALLF(f,...) ((fn8)(uintptr_t)(f))(PAD8(__VA_ARGS__))
+#define HOOK(s) u32 h_##s(u32 a0,u32 a1,u32 a2,u32 a3,u32 a4,u32 a5,u32 a6,u32 a7){u32 _a[8]={a0,a1,a2,a3,a4,a5,a6,a7};fn8 _orig=(fn8)(uintptr_t)orig_##s;
+#define HOOK_END }
+#define ARG(i) _a[i]
+#define ORIG() _orig(_a[0],_a[1],_a[2],_a[3],_a[4],_a[5],_a[6],_a[7])
+#define RET(v) return (v)
+#define RETV() return 0
+#define CB(n) static void n(u32 SELF,u32 SENDER){(void)SELF;(void)SENDER;
+#define CB_END }
+#define SEL(n) ((u32)(uintptr_t)&n)
+void plus_log(const char*f,...);
+#define PLOG(...) plus_log(__VA_ARGS__)
+void glLineWidth(float);
+#define GL_LINE_WIDTH(w) glLineWidth(w)
+#endif
+
+#define G(s,...) CALLF(SYM(s) __VA_OPT__(,) __VA_ARGS__)
+#define VCALL(o,off,...) CALLF(M32(M32(o)+(off)),(o) __VA_OPT__(,) __VA_ARGS__)
+#define F32(a) u2f(M32(a))
+/* cocos2d objects here derive from CCObject (0x18 bytes): CCPoint/CCSize are 0x20 bytes with x,y at +0x18; CCRect is 0x58 */
+typedef struct{u32 h[6];float x,y;}PPt;
+typedef struct{u32 h[6];PPt o;PPt s;}PRect;
+#endif

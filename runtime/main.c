@@ -469,50 +469,9 @@ O(_ZN8EditorUI26constrainGameLayerPositionEv){u32 ui=A(0),g=GAME_LAYER(ui);float
  float x,y;node_pos(g,&x,&y);u32 v=M32(director()+0x30);float l=u2f(guest(M32(M32(v)+0x48),1,v)),r=u2f(guest(M32(M32(v)+0x4c),1,v)),t=u2f(guest(M32(M32(v)+0x40),1,v)),b=u2f(M32(ui+0x154));
  set_pos(g,0,0);Pt p=to_world(g,60,60),q=to_world(g,30030,1320);float x1=l-p.x,x0=r-q.x,y1=b-p.y,y0=t-q.y,k;if(x0>x1)k=x0,x0=x1,x1=k;if(y0>y1)k=y0,y0=y1,y1=k;
  if(x>x1)x=x1;if(x<x0)x=x0;if(y>y1)y=y1;if(y<y0)y=y0;set_pos(g,x,y);}
-/* ---- editor layers. Each object's layer lives in its (otherwise unused) CCNode user data: bits 0-15 layer, bits 16-23 its own opacity,
-   bit 24 = faded at the moment. In the level data it is the extra key 20, which the game's loader skips, so playing a level never sees it. */
-#define LAYER_MAX 9999
-#define SECTIONS(l) M32((l)+0x144)
-void f_50145f40(CPU*);void f_501460a4(CPU*);void f_5014644c(CPU*);void f_50146508(CPU*);void f_5014656c(CPU*);void f_50146656(CPU*);void f_501466fc(CPU*);
-void f_50146f14(CPU*);void f_5014b1c4(CPU*);void f_501430b0(CPU*);
-static int ed_layer=-1,ed_pasting;   /* -1 = ALL */
-static u32 ed_layer_label;
-static u32 obj_data(u32 o){return guest(G__ZN7cocos2d6CCNode11getUserDataEv,1,o);}
-static void obj_put(u32 o,u32 d){guest(G__ZN7cocos2d6CCNode11setUserDataEPv,2,o,d);}
-static int on_layer(u32 o){return ed_layer<0||(int)(obj_data(o)&0xffff)==ed_layer;}
-static void obj_fade(u32 o){u32 d=obj_data(o);int off=!on_layer(o);if(off==(int)(d>>24&1))return;
- if(off){u32 op=guest(G__ZN7cocos2d8CCSprite10getOpacityEv,1,o)&255;obj_put(o,(d&0xffff)|op<<16|1u<<24);guest(G__ZN10GameObject10setOpacityEh,2,o,(op+2)/4);}
- else{obj_put(o,d&0xffff);guest(G__ZN10GameObject10setOpacityEh,2,o,d>>16&255);}}
-static void fade_all(u32 l){u32 a=SECTIONS(l),n=a?guest(G__ZN7cocos2d7CCArray5countEv,1,a):0;
- for(u32 i=0;i<n;i++){u32 b=guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,a,i),m=guest(G__ZN7cocos2d7CCArray5countEv,1,b);for(u32 j=0;j<m;j++)obj_fade(guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,b,j));}}
-/* "key,value,key,value,...": the value of key 20 */
-static int layer_in(const char*s){while(s&&*s){int k=atoi(s);s=strchr(s,',');if(!s)break;s++;if(k==20){int v=atoi(s);return v<0?0:v>LAYER_MAX?LAYER_MAX:v;}s=strchr(s,',');if(s)s++;}return 0;}
-O(_ZN10GameObject13getSaveStringEv){u32 res=A(0),o=A(1);f_501430b0(c);if(c->unw)return;u32 r=R(0),l=obj_data(o)&0xffff;if(l){char b[16];sprintf(b,",20,%u",l);guest(0x502b19a4,2,res,(u32)b);}R(0)=r;}
-O(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;f_50146f14(c);}
-O(_ZN16LevelEditorLayer19addObjectFromStringESs){int l=layer_in((const char*)M32(A(1)));f_50146508(c);if(c->unw)return;u32 o=R(0);if(o){obj_put(o,ed_pasting&&ed_layer>=0?ed_layer:l);obj_fade(o);}R(0)=o;}
-O(_ZN16LevelEditorLayer23createObjectsFromStringESs){ed_pasting=1;f_5014656c(c);ed_pasting=0;}
-O(_ZN16LevelEditorLayer12createObjectEPKcN7cocos2d7CCPointE){f_5014644c(c);if(c->unw)return;u32 o=R(0);if(o)obj_put(o,ed_layer<0?0:ed_layer);R(0)=o;}
-/* an undone deletion may bring back an object from another layer */
-O(_ZN16LevelEditorLayer14undoLastActionEv){u32 l=A(0);f_50146656(c);if(!c->unw)fade_all(l);}
-O(_ZN16LevelEditorLayer14redoLastActionEv){u32 l=A(0);f_501466fc(c);if(!c->unw)fade_all(l);}
-O(_ZN16LevelEditorLayer13objectsInRectEN7cocos2d6CCRectE){f_501460a4(c);if(c->unw||ed_layer<0)return;u32 a=R(0);
- for(u32 i=a?guest(G__ZN7cocos2d7CCArray5countEv,1,a):0;i-->0;)if(!on_layer(guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,a,i)))guest(G__ZN7cocos2d7CCArray19removeObjectAtIndexEjb,3,a,i,1);R(0)=a;}
-O(_ZN16LevelEditorLayer16objectAtPositionEN7cocos2d7CCPointE){if(ed_layer<0){f_50145f40(c);return;}
- u32 l=A(0),p=A(1),rc[0x60/4]={0};guest(G__ZN7cocos2d6CCRectC1Effff,5,(u32)rc,M32(p+0x18),M32(p+0x1c),0,0);
- u32 a=guest(G__ZN16LevelEditorLayer13objectsInRectEN7cocos2d6CCRectE,2,l,(u32)rc);R(0)=a&&guest(G__ZN7cocos2d7CCArray5countEv,1,a)?guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,a,0):0;}
-static void layer_label(void){char b[16]="ALL";if(ed_layer>=0)sprintf(b,"%d",ed_layer);guest(G__ZN7cocos2d13CCLabelBMFont9setStringEPKc,2,ed_layer_label,(u32)b);
- float w=size_of(ed_layer_label).x,k=0.5f;if(w*k>24)k=24/w;guest(G__ZN7cocos2d13CCLabelBMFont8setScaleEf,2,ed_layer_label,f2u(k));}
-/* the arrows call this otherwise unused main menu method; the editor is "this" and the button's tag says which arrow it was */
-O(_ZN9MenuLayer9onTrailerEv){u32 ui=A(0);int d=guest(G__ZN7cocos2d6CCNode6getTagEv,1,A(1))==2?1:-1,l=ed_layer+d;if(l<-1||l>LAYER_MAX)return;
- guest(G__ZN8EditorUI11deselectAllEv,1,ui);ed_layer=l;layer_label();fade_all(M32(ui+0x1cc));}
-O(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=A(0);f_5014b1c4(c);if(c->unw)return;u32 r=R(0);if(r&255){Pt z=win_size(),an={{0},0.5f,0.5f};float x=z.x-34,y=z.y-172;
-  u32 m=guest(G__ZN7cocos2d6CCMenu6createEv,0);guest(M32(M32(ui)+0xf0),3,ui,m,10);set_pos(m,0,0);
-  for(int i=1;i<3;i++){u32 s=guest(G__ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc,1,(u32)"GJ_arrow_02_001.png");guest(G__ZN7cocos2d8CCSprite8setFlipXEb,2,s,i==2);guest(G__ZN7cocos2d6CCNode8setScaleEf,2,s,f2u(0.5f));
-   u32 it=guest(G__ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,5,s,0,ui,G__ZN9MenuLayer9onTrailerEv,0);
-   guest(G__ZN7cocos2d6CCNode6setTagEi,2,it,i);guest(M32(M32(m)+0xec),2,m,it);set_pos(it,x+(i==2?23:-23),y);}
-  ed_layer_label=guest(G__ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,5,(u32)"ALL",(u32)"bigFont.fnt",0,0,(u32)&(Pt){{0}});
-  guest(G__ZN7cocos2d13CCLabelBMFont14setAnchorPointERKNS_7CCPointE,2,ed_layer_label,(u32)&an);guest(M32(M32(ui)+0xf0),3,ui,ed_layer_label,10);set_pos(ed_layer_label,x,y);layer_label();}
- R(0)=r;}
+/* ---- for plus.c, the editor additions (and the editor layers) */
+u32 plus_cb_addr(void(*f)(CPU*)){return cb_addr(f);}
+void plus_line_width(float w){glLineWidth(w);}
 /* main menu: the Avixel logo */
 O(_ZN9MenuLayer8onRobTopEv){guest(G__ZN7cocos2d13CCApplication7openURLEPKc,2,guest(G__ZN7cocos2d13CCApplication17sharedApplicationEv,0),(u32)"http://youtube.com/channel/UCPforcVDA8YKHNcJzTXSVzg");}
 /* ---- .gmd files: an import button above NEW in My Levels, an export button under the help button of a level's page */
