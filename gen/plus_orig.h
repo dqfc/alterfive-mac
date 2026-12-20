@@ -19,6 +19,8 @@ void f_5014550c(CPU*);
 #define ORIG__ZN13DrawGridLayer4drawEv f_5014550c
 void f_5015c7c8(CPU*);
 #define ORIG__ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE f_5015c7c8
+void f_50168100(CPU*);
+#define ORIG__ZN13TutorialLayer8loadPageEi f_50168100
 void f_5015e9cc(CPU*);
 #define ORIG__ZN16EditorPauseLayer11customSetupEv f_5015e9cc
 void f_5014644c(CPU*);
@@ -45,6 +47,8 @@ void f_501bbb2e(CPU*);
 #define ORIG__ZN7cocos2d8CCSprite6createEPKc f_501bbb2e
 void f_50148b40(CPU*);
 #define ORIG__ZN8EditorUI14createMoveMenuEv f_50148b40
+void f_501483d8(CPU*);
+#define ORIG__ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE f_501483d8
 void f_5014b1c4(CPU*);
 #define ORIG__ZN8EditorUI4initEP16LevelEditorLayer f_5014b1c4
 void f_501314cc(CPU*);
