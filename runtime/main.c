@@ -253,7 +253,10 @@ static void v14_flip(const char*k){V14*e=v14_find(k);if(e){v14_put(e,v14_get(k,0
 V14CB(hide_att,"gdps_hideAttempts")V14CB(hide_prac,"gdps_hidePractice")V14CB(percent,"gdps_percentage")V14CB(hitbox,"gdps_hitboxes")
 V14CB(pmsync,"gdps_pmSync")V14CB(noglow,"gdps_noglow")V14CB(nopulse,"gdps_nopulse")
 /* the port's own switches in the options menu, kept in <save dir>\settings.ini */
-static int confirm_exit=1,noclip,no_particles;static u32 frame_no;
+static int confirm_exit=1,noclip,no_particles;
+static int noclip_try;   /* Safe Noclip was on at some point in this attempt: turning it off before the end must not let the attempt count */
+#define NOCLIP_TRY (noclip||noclip_try)
+static u32 frame_no;
 static void settings_path(wchar_t*w){char p[1100];snprintf(p,sizeof p,"%s" SEP "settings.ini",save_dir);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1200);}
 static void settings_load(void){wchar_t w[1200];settings_path(w);v14_load();confirm_exit=GetPrivateProfileIntW(L"options",L"confirm_exit",1,w)!=0;noclip=GetPrivateProfileIntW(L"options",L"safe_noclip",0,w)!=0;no_particles=GetPrivateProfileIntW(L"options",L"no_particles",0,w)!=0;}
 static void setting_flip(int*v,const wchar_t*key){wchar_t w[1200];settings_path(w);*v=!*v;WritePrivateProfileStringW(L"options",key,*v?L"1":L"0",w);LOG("setting %ls = %d",key,*v);}
@@ -303,7 +306,7 @@ static void add_toggle(u32 self,u32 menu,const char*name,u32 fn,int on,float x,f
 void f_501a8828(CPU*);
 O(_ZN7cocos2d6CCMenu6onExitEv){u32 m=A(0);if(M32(m+0x148)==1&&!M32(m+0x14c))M32(m+0x148)=0;f_501a8828(c);}
 O(_ZN12OptionsLayer4onGCEv){setting_flip(&confirm_exit,L"confirm_exit");}
-O(_ZN12OptionsLayer11onGPSignOutEv){setting_flip(&noclip,L"safe_noclip");}
+O(_ZN12OptionsLayer11onGPSignOutEv){setting_flip(&noclip,L"safe_noclip");if(noclip)noclip_try=1;}
 O(_ZN12OptionsLayer15onRecordReplaysEv){setting_flip(&no_particles,L"no_particles");}
 /* No Particles: effects drawn with square.png are still simulated, as the game waits for some of them to end, but not drawn */
 void f_501b28cc(CPU*);
@@ -426,18 +429,18 @@ O(_ZN9PlayLayer18togglePracticeModeEb){u32 pl=A(0),on=A(1)&255;keep_music=on&&ed
    attempts or jumps. It can only be switched in the main menu, so it never changes during a level. */
 void f_50130b38(CPU*);void f_50141040(CPU*);void f_50164660(CPU*);void f_50156eda(CPU*);
 static int no_record;       /* inside code that counts attempts or jumps */
-O(_ZN9PlayLayer13levelCompleteEv){u32 pl=A(0),t=M8(pl+0x278);if(noclip)M8(pl+0x278)=1;f_50130b38(c);M8(pl+0x278)=t;}   /* +0x278: the game's own test mode */
+O(_ZN9PlayLayer13levelCompleteEv){u32 pl=A(0),t=M8(pl+0x278);if(NOCLIP_TRY)M8(pl+0x278)=1;f_50130b38(c);M8(pl+0x278)=t;}   /* +0x278: the game's own test mode */
 void f_50166324(CPU*);void f_501662e4(CPU*);    /* the end screen says so */
 void f_50124884(CPU*);static int end_text;
 O(_ZN8TextArea9setStringEPKc){if(end_text&&!strncmp(S(1),"You cannot verify",17))R(1)=(u32)"Noclip, not verified!";f_50124884(c);}   /* test mode text for own levels */
 static DWORD end_shown;   /* when the complete screen appeared */
 O(_ZN13EndLevelLayer11customSetupEv){end_shown=GetTickCount();u32 self=R(0),gm=guest(G__ZN11GameManager11sharedStateEv,0),pl=guest(G__ZNK11GameManager12getPlayLayerEv,1,gm),t=pl?M8(pl+0x278):0;
- if(noclip&&pl)M8(pl+0x278)=1;R(0)=self;end_text=noclip;f_50166324(c);end_text=0;if(pl)M8(pl+0x278)=t;}
-O(_ZN13EndLevelLayer10getEndTextEv){if(noclip)R(0)=(u32)"Noclip, not saved!";else f_501662e4(c);}
+ if(NOCLIP_TRY&&pl)M8(pl+0x278)=1;R(0)=self;end_text=NOCLIP_TRY;f_50166324(c);end_text=0;if(pl)M8(pl+0x278)=t;}
+O(_ZN13EndLevelLayer10getEndTextEv){if(NOCLIP_TRY)R(0)=(u32)"Noclip, not saved!";else f_501662e4(c);}
 O(_ZN12PlayerObject10updateJumpEf){no_record+=noclip;f_50141040(c);no_record-=noclip;}
 O(_ZN16GameStatsManager13incrementStatEPKc){if(!no_record)f_50164660(c);}
 O(_ZN11GJGameLevel11setAttemptsEi){if(!no_record)f_50156eda(c);}
-O(_ZN9PlayLayer10resetLevelEv){u32 pl=A(0);cps_reset();no_record+=noclip;f_50135d74(c);no_record-=noclip;if(!c->unw)sync_music(pl);}
+O(_ZN9PlayLayer10resetLevelEv){u32 pl=A(0);cps_reset();noclip_try=noclip;no_record+=noclip;f_50135d74(c);no_record-=noclip;if(!c->unw)sync_music(pl);}
 O(_ZN9PlayLayer6resumeEv){u32 pl=A(0);f_501361b4(c);if(!c->unw)sync_music(pl);}
 #ifdef AF_OWNER
 static u32 owner_won;   /* the PlayLayer finished with F6: nothing kills its player any more */
@@ -645,7 +648,7 @@ static void presence(void){static DWORD next,seen;static u32 was=1;static long l
 static void owner_complete(void){u32 sc=M32(director()+0x70),ch=sc?guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,sc):0;
  u32 top=ch&&guest(G__ZN7cocos2d7CCArray5countEv,1,ch)?guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,ch):0;
  const char*why=!top||M32(top)!=G__ZTV9PlayLayer+8?"no level in front":M8(top+0x2bd)||M8(top+0x2bc)?"already finished":
-  M8(top+0x279)?"practice mode":noclip?"Safe Noclip is on (it would complete in test mode)":0;
+  M8(top+0x279)?"practice mode":NOCLIP_TRY?"Safe Noclip was on in this attempt (it would complete in test mode)":0;
  if(why){LOG("owner: complete refused, %s",why);MessageBeep(MB_ICONWARNING);return;}
  LOG("owner: completing the level");owner_won=top;guest(G__ZN9PlayLayer13levelCompleteEv,1,top);}
 static void owner_stars(int n){
