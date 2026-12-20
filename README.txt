@@ -22,9 +22,11 @@ Options window (main menu, gear button, Options, or the gear in the pause menu; 
           No Particles = hides the small square particles (trail, landing, explosions, portals, rings)
           The rest (Percentage, Hide Attempts, Show Hitboxes, No Glow and so on) are v1.4's own options.
           The pause menu has Music and SFX volume sliders.
-Settings: config.ini in the save folder (window size, fullscreen, fps_limit, vsync, show_fps, render resolution)
+Settings: config.ini in the save folder (window size, fullscreen, fps_limit, vsync, show_fps, show_cps, render resolution)
           The frame rate is unlimited. For a cooler, quieter Mac set fps_limit=144 or so; if you see tearing set vsync=1
           show_fps=1 shows a frame rate counter in the top left corner
+          show_cps=1 shows a click counter under it in levels: clicks in the last second /
+            most in one second / all clicks, counted per attempt, green while held
 Discord:  your profile shows the level you are playing, its author and the time. Turn it off with enabled=0 under [discord]
           in config.ini. Needs the Discord desktop app.
 Saves:    ~/Library/Application Support/AlterFiveGDPS   (log.txt there explains any crash)

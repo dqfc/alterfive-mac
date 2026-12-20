@@ -158,28 +158,46 @@ static void gl_init(void){gl_window();
 
  if(((u32(WINAPI*)(u32))glf("glCheckFramebufferStatus"))(0x8D40)!=0x8CD5)fatal("Framebuffer setup failed");}
 static void box(int*x,int*y,int*w,int*h){*w=cw;*h=cw*H_/W;if(*h>ch_){*h=ch_;*w=ch_*W/H_;}*x=(cw-*w)/2;*y=(ch_-*h)/2;}
-/* optional counter in the top left corner of the picture: a small text image, redrawn twice a second and copied over each frame */
-static int show_fps;
-static void fps_draw(int x,int y,int h){enum{TW=256,TH=64};static u32 tex,fb;static double last;static int n,tw,th,mh;LARGE_INTEGER q,f;QueryPerformanceCounter(&q);QueryPerformanceFrequency(&f);double t=(double)q.QuadPart/f.QuadPart;n++;
- if(!last)last=t;
- if(!tex||t-last>=0.5||mh!=h){static int fps=-1;if(t-last>=0.5){fps=(int)(n/(t-last)+0.5);last=t;n=0;}
+/* optional counters in the top left corner of the picture: small text images, redrawn when their text or colour changes and copied over each frame */
+static int show_fps,show_cps;
+typedef struct{u32 tex,fb;int tw,th,mh;u32 col;char s[48];}Lbl;
+static double now_s(void){LARGE_INTEGER q,f;QueryPerformanceCounter(&q);QueryPerformanceFrequency(&f);return (double)q.QuadPart/f.QuadPart;}
+/* draws text b in colour col (0xRRGGBB) with its top edge at y=top; returns its height */
+static int lbl_draw(Lbl*L,const char*b,u32 col,int x,int top,int h){enum{TW=256,TH=64};
+ if(!L->tex||L->mh!=h||L->col!=col||strcmp(L->s,b)){L->mh=h;L->col=col;snprintf(L->s,sizeof L->s,"%s",b);int s=h/36;if(s<12)s=12;if(s>44)s=44;
 #ifdef _WIN32
-  static u8*px;static HDC d;static HFONT fo;
-  if(!d){BITMAPINFO bi={{sizeof(BITMAPINFOHEADER),TW,TH,1,32}};d=CreateCompatibleDC(0);SelectObject(d,CreateDIBSection(d,&bi,0,(void**)&px,0,0));SetTextColor(d,0xffffff);SetBkColor(d,0);}
-  if(mh!=h){mh=h;int s=h/36;if(s<12)s=12;if(s>44)s=44;HFONT nf=CreateFontW(-s,0,0,0,700,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Arial");SelectObject(d,nf);if(fo)DeleteObject(fo);fo=nf;}
-  char b[32];if(fps<0)strcpy(b,"FPS");else snprintf(b,sizeof b,"%d FPS",fps);SIZE z;GetTextExtentPoint32A(d,b,strlen(b),&z);tw=z.cx+8>TW?TW:z.cx+8;th=z.cy+2>TH?TH:z.cy+2;
+  static u8*px;static HDC d;static HFONT fo;static int fs;
+  if(!d){BITMAPINFO bi={{sizeof(BITMAPINFOHEADER),TW,TH,1,32}};d=CreateCompatibleDC(0);SelectObject(d,CreateDIBSection(d,&bi,0,(void**)&px,0,0));SetBkColor(d,0);}
+  if(fs!=s){fs=s;HFONT nf=CreateFontW(-s,0,0,0,700,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Arial");SelectObject(d,nf);if(fo)DeleteObject(fo);fo=nf;}
+  SetTextColor(d,RGB(col>>16&255,col>>8&255,col&255));
+  SIZE z;GetTextExtentPoint32A(d,b,strlen(b),&z);L->tw=z.cx+8>TW?TW:z.cx+8;L->th=z.cy+2>TH?TH:z.cy+2;
   RECT r={0,0,TW,TH};ExtTextOutA(d,4,1,ETO_OPAQUE,&r,b,strlen(b),0);GdiFlush();
 #else
-  static u32 px[TW*TH];mh=h;int s=h/36;if(s<12)s=12;if(s>44)s=44;char b[32];if(fps<0)strcpy(b,"FPS");else snprintf(b,sizeof b,"%d FPS",fps);int gw=0,gh=0;u8*g=plat_text(b,"Arial",s,1,0,0,&gw,&gh);
-  tw=gw+8>TW?TW:gw+8;th=gh+2>TH?TH:gh+2;for(int j=0;j<TH;j++)for(int i=0;i<TW;i++){u32 v=g&&i>=4&&i-4<gw&&j>=1&&j-1<gh?g[(j-1)*gw+i-4]:0;px[(TH-1-j)*TW+i]=v*0x10101u|0xff000000u;}free(g);
+  static u32 px[TW*TH];int gw=0,gh=0;u8*g=plat_text(b,"Arial",s,1,0,0,&gw,&gh);u32 cr=col>>16&255,cg=col>>8&255,cb=col&255;
+  L->tw=gw+8>TW?TW:gw+8;L->th=gh+2>TH?TH:gh+2;for(int j=0;j<TH;j++)for(int i=0;i<TW;i++){u32 v=g&&i>=4&&i-4<gw&&j>=1&&j-1<gh?g[(j-1)*gw+i-4]:0;px[(TH-1-j)*TW+i]=0xff000000u|(v*cr/255)<<16|(v*cg/255)<<8|v*cb/255;}free(g);
 #endif
   int ot,oa;glGetIntegerv(GL_TEXTURE_BINDING_2D,&ot);glGetIntegerv(GL_UNPACK_ALIGNMENT,&oa);glPixelStorei(GL_UNPACK_ALIGNMENT,4);
-  if(!tex){glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,TW,TH,0,0x80E1/*BGRA*/,GL_UNSIGNED_BYTE,px);
-   ((void(WINAPI*)(int,u32*))glf("glGenFramebuffers"))(1,&fb);bindfb(0x8CA8,fb);((void(WINAPI*)(u32,u32,u32,u32,int))glf("glFramebufferTexture2D"))(0x8CA8,0x8CE0,GL_TEXTURE_2D,tex,0);}
-  else{glBindTexture(GL_TEXTURE_2D,tex);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,TW,TH,0x80E1,GL_UNSIGNED_BYTE,px);}
+  if(!L->tex){glGenTextures(1,&L->tex);glBindTexture(GL_TEXTURE_2D,L->tex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,TW,TH,0,0x80E1/*BGRA*/,GL_UNSIGNED_BYTE,px);
+   ((void(WINAPI*)(int,u32*))glf("glGenFramebuffers"))(1,&L->fb);bindfb(0x8CA8,L->fb);((void(WINAPI*)(u32,u32,u32,u32,int))glf("glFramebufferTexture2D"))(0x8CA8,0x8CE0,GL_TEXTURE_2D,L->tex,0);}
+  else{glBindTexture(GL_TEXTURE_2D,L->tex);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,TW,TH,0x80E1,GL_UNSIGNED_BYTE,px);}
   glBindTexture(GL_TEXTURE_2D,ot);glPixelStorei(GL_UNPACK_ALIGNMENT,oa);}
- bindfb(0x8CA8,fb);blit(0,TH-th,tw,TH,x,y+h-th,x+tw,y+h,GL_COLOR_BUFFER_BIT,GL_NEAREST);}
-static void present(void){int x,y,w,h;box(&x,&y,&w,&h);int sc=glIsEnabled(GL_SCISSOR_TEST);if(sc)glDisable(GL_SCISSOR_TEST);bindfb(0x8CA8,fbo);bindfb(0x8CA9,0);if(x||y){float c[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,c);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glClearColor(c[0],c[1],c[2],c[3]);}blit(0,0,W,H_,x,y,x+w,y+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);if(show_fps)fps_draw(x,y,h);SWAP();bindfb(0x8D40,fbo);if(sc)glEnable(GL_SCISSOR_TEST);}
+ bindfb(0x8CA8,L->fb);blit(0,TH-L->th,L->tw,TH,x,top-L->th,x+L->tw,top,GL_COLOR_BUFFER_BIT,GL_NEAREST);return L->th;}
+static int fps_draw(int x,int top,int h){static Lbl L;static double last;static int n,fps=-1;double t=now_s();n++;if(!last)last=t;
+ if(t-last>=0.5){fps=(int)(n/(t-last)+0.5);last=t;n=0;}
+ char b[32];if(fps<0)strcpy(b,"FPS");else snprintf(b,sizeof b,"%d FPS",fps);return lbl_draw(&L,b,0xffffff,x,top,h);}
+/* click counter, in levels only: clicks in the last second / most in any second this attempt / all clicks this attempt; green while a click is held.
+   A new attempt (PlayLayer::resetLevel: death, restart, practice respawn) or another level starts it again from 0. */
+static double cps_t[1024];static int cps_total,cps_max;static u8 cps_key[256];static int cps_keys;static int cps_held(void);
+static int cps_now(double t){int c=0;for(int i=1;i<=cps_total&&i<=1024;i++){if(t-cps_t[(cps_total-i)&1023]<1.0)c++;else break;}return c;}
+static int level_in_front(void);static u32 child_of(u32 node,u32 vt);static u32 director(void);
+static void cps_reset(void){cps_total=cps_max=0;}
+static void cps_click(void){if(!level_in_front())return;double t=now_s();cps_t[cps_total&1023]=t;cps_total++;int c=cps_now(t);if(c>cps_max)cps_max=c;}
+static void cps_key_down(int k){k&=255;if(cps_key[k]||!level_in_front())return;cps_key[k]=1;cps_keys++;cps_click();}
+static void cps_key_up(int k){k&=255;if(!cps_key[k])return;cps_key[k]=0;cps_keys--;}
+static void cps_keys_clear(void){memset(cps_key,0,sizeof cps_key);cps_keys=0;}
+static int cps_draw(int x,int top,int h){static Lbl L;static u32 last_pl;u32 pl=child_of(M32(director()+0x70),G__ZTV9PlayLayer);if(pl!=last_pl){last_pl=pl;cps_reset();}if(!pl)return 0;char b[48];snprintf(b,sizeof b,"%d/%d/%d CPS",cps_now(now_s()),cps_max,cps_total);return lbl_draw(&L,b,cps_held()?0x00ff00:0xffffff,x,top,h);}
+static char wshot[128];
+static void present(void){int x,y,w,h;box(&x,&y,&w,&h);int sc=glIsEnabled(GL_SCISSOR_TEST);if(sc)glDisable(GL_SCISSOR_TEST);bindfb(0x8CA8,fbo);bindfb(0x8CA9,0);if(x||y){float c[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,c);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glClearColor(c[0],c[1],c[2],c[3]);}blit(0,0,W,H_,x,y,x+w,y+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);{int top=y+h;if(show_fps)top-=fps_draw(x,top,h);if(show_cps)cps_draw(x,top,h);}if(wshot[0]){bindfb(0x8CA8,0);u8*b=malloc(cw*ch_*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,cw,ch_,GL_RGB,GL_UNSIGNED_BYTE,b);FILE*o=fopen(wshot,"wb");if(o){fprintf(o,"P6\n%d %d\n255\n",cw,ch_);for(int r=ch_-1;r>=0;r--)fwrite(b+r*cw*3,3,cw,o);fclose(o);}free(b);wshot[0]=0;}SWAP();bindfb(0x8D40,fbo);if(sc)glEnable(GL_SCISSOR_TEST);}
 /* ---- input */
 static void touch(int t,int id,float x,float y){JArr ia={&id,1},xa={&x,1},ya={&y,1};u32 e=(u32)&env_;
  if(t==0)guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesBegin,5,e,1,id,f2u(x),f2u(y));else if(t==2)guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesEnd,5,e,1,id,f2u(x),f2u(y));
@@ -201,6 +219,7 @@ static void jtouch(int down){touch(down?0:2,1,W*0.5f,H_*0.01f);static int t=-1;i
 static void jump_down(int k){k&=255;if(jheld[k]||!level_in_front())return;if(jcount)jtouch(0);jheld[k]=1;jcount++;jtouch(1);}
 static void jump_up(int k){k&=255;if(!jheld[k])return;jheld[k]=0;if(!--jcount)jtouch(0);}
 static void jump_clear(void){if(!jcount)return;memset(jheld,0,sizeof jheld);jcount=0;jtouch(0);}
+static int cps_held(void){return mdown||jcount||cps_keys;}
 /* v1.4 overwrote v1.3.1's grid drawing hook with other code but left the editor grid's vtable pointing at it (into the middle
    of a function, which crashes the editor): point it back at the game's own DrawGridLayer::draw */
 static void fix_stale(void){u32 slot=G__ZTV13DrawGridLayer+0x114;
@@ -409,7 +428,7 @@ O(_ZN13EndLevelLayer10getEndTextEv){if(noclip)R(0)=(u32)"Noclip, not saved!";els
 O(_ZN12PlayerObject10updateJumpEf){no_record+=noclip;f_50141040(c);no_record-=noclip;}
 O(_ZN16GameStatsManager13incrementStatEPKc){if(!no_record)f_50164660(c);}
 O(_ZN11GJGameLevel11setAttemptsEi){if(!no_record)f_50156eda(c);}
-O(_ZN9PlayLayer10resetLevelEv){u32 pl=A(0);no_record+=noclip;f_50135d74(c);no_record-=noclip;if(!c->unw)sync_music(pl);}
+O(_ZN9PlayLayer10resetLevelEv){u32 pl=A(0);cps_reset();no_record+=noclip;f_50135d74(c);no_record-=noclip;if(!c->unw)sync_music(pl);}
 O(_ZN9PlayLayer6resumeEv){u32 pl=A(0);f_501361b4(c);if(!c->unw)sync_music(pl);}
 #ifdef AF_OWNER
 static u32 owner_won;   /* the PlayLayer finished with F6: nothing kills its player any more */
@@ -631,17 +650,17 @@ static void owner_stars(int n){
 #endif
 extern volatile LONG crashed;
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready&&!crashed)switch(m){
- case WM_LBUTTONDOWN:SetCapture(h);mdown=1;mpos(l,&x,&y);touch(0,0,x,y);return 0;case WM_LBUTTONUP:if(mdown){mdown=0;ReleaseCapture();mpos(l,&x,&y);touch(2,0,x,y);}return 0;case WM_MOUSEMOVE:if(mdown){mpos(l,&x,&y);touch(1,0,x,y);}return 0;
+ case WM_LBUTTONDOWN:SetCapture(h);if(!mdown)cps_click();mdown=1;mpos(l,&x,&y);touch(0,0,x,y);return 0;case WM_LBUTTONUP:if(mdown){mdown=0;ReleaseCapture();mpos(l,&x,&y);touch(2,0,x,y);}return 0;case WM_MOUSEMOVE:if(mdown){mpos(l,&x,&y);touch(1,0,x,y);}return 0;
  case WM_MOUSEWHEEL:{POINT p={GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(h,&p);mpos(MAKELPARAM(p.x,p.y),&x,&y);wheel(GET_WHEEL_DELTA_WPARAM(w),x,y,!!(LOWORD(w)&MK_CONTROL));return 0;}
  case WM_KEYDOWN:if(w=='P'&&HELD(VK_CONTROL)&&!HELD(VK_SHIFT)&&!HELD(VK_MENU)&&!kbd&&child_of(M32(director()+0x70),G__ZTV9MenuLayer)){if(!(l&1<<30))open_url("https://google.com/search?q=bird&udm=2");return 0;}
 #ifdef AF_OWNER
   if(!kbd&&(w==VK_F6||w==VK_F7)){if(!(l&1<<30)){if(w==VK_F6)owner_complete();else owner_stars(HELD(VK_SHIFT)?100:10);}return 0;}
 #endif
-  if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
- case WM_KEYUP:jump_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
+  if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
+ case WM_KEYUP:jump_up(w);cps_key_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
  case WM_SYSCHAR:if(strchr("qedQED\r",(int)w))return 0;break;case WM_SYSCOMMAND:if((w&0xfff0)==SC_KEYMENU&&!l)return 0;break;   /* releasing Alt must not open the window menu */
  case WM_CHAR:if(kbd){if(w==8)back();else if(w==13)type("\n");else if(w>=32&&w<127){char s[2]={(char)w,0};type(s);}}return 0;
- case WM_ACTIVATE:{int a=LOWORD(w)!=WA_INACTIVE;if(a!=active){active=a;if(!a){jump_clear();guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);}else guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnResume,0);}break;}}
+ case WM_ACTIVATE:{int a=LOWORD(w)!=WA_INACTIVE;if(a!=active){active=a;if(!a){jump_clear();cps_keys_clear();guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);}else guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnResume,0);}break;}}
  if(m==WM_SIZE){cw=LOWORD(l);ch_=HIWORD(l);if(!cw||!ch_)cw=ch_=1;return 0;}if(m==WM_CLOSE){quit=1;return 0;}if(m==WM_ERASEBKGND)return 1;return DefWindowProcW(h,m,w,l);}
 /* ---- scripted testing: AF_SCRIPT=file with "<frame> tap x y | down x y | up x y | shot name | key n | text s | wheel x y delta ctrl | jump 0/1 | vk code | quit" */
 static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[256];if(!init){init=1;char*p=getenv("AF_SCRIPT");if(p)f=fopen(p,"r");}static int rel=-1;static float rx,ry;if(rel==fr){touch(2,0,rx,ry);rel=-1;}
@@ -652,6 +671,7 @@ static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[25
   if(!strcmp(op,"fs"))toggle_fs();
 #endif
   if(!strcmp(op,"peak"))LOG("audio peak %.0f",audio_peak());
+  if(!strcmp(op,"wshot"))snprintf(wshot,sizeof wshot,"%s",a);   /* the whole window, corner counters included */
   if(!strcmp(op,"shot")){u8*b=malloc(W*H_*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,W,H_,GL_RGB,GL_UNSIGNED_BYTE,b);FILE*o=fopen(a,"wb");if(o){fprintf(o,"P6\n%d %d\n255\n",W,H_);for(int r=H_-1;r>=0;r--)fwrite(b+r*W*3,3,W,o);fclose(o);}free(b);}}}
 #ifdef _WIN32
 static LONG WINAPI seh(EXCEPTION_POINTERS*e){fatal("Exception %08lx at %p accessing %08lx (near %s)",e->ExceptionRecord->ExceptionCode,e->ExceptionRecord->ExceptionAddress,e->ExceptionRecord->NumberParameters>1?e->ExceptionRecord->ExceptionInformation[1]:0,cur?sym_at(cur->r[14]):"?");return 1;}
@@ -665,7 +685,7 @@ int WINAPI WinMain(HINSTANCE hi,HINSTANCE p,LPSTR cmd,int show){wchar_t b[1024];
 static wchar_t*ini_;
 void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*sizeof*w);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1100);cur=0;ini_=w;}const wchar_t*ini=ini_;
 #endif
- int ww=GetPrivateProfileIntW(L"video",L"window_width",1280,ini),wh=GetPrivateProfileIntW(L"video",L"window_height",720,ini),fs=GetPrivateProfileIntW(L"video",L"fullscreen",0,ini);W=GetPrivateProfileIntW(L"video",L"render_width",0,ini);H_=GetPrivateProfileIntW(L"video",L"render_height",0,ini);vsync=GetPrivateProfileIntW(L"video",L"vsync",0,ini);show_fps=GetPrivateProfileIntW(L"video",L"show_fps",0,ini);{char*e=getenv("AF_FPS");int l=e?atoi(e):GetPrivateProfileIntW(L"video",L"fps_limit",0,ini);interval=l>0?1.0/(l<30?30:l):0;}if(W<320||H_<200){
+ int ww=GetPrivateProfileIntW(L"video",L"window_width",1280,ini),wh=GetPrivateProfileIntW(L"video",L"window_height",720,ini),fs=GetPrivateProfileIntW(L"video",L"fullscreen",0,ini);W=GetPrivateProfileIntW(L"video",L"render_width",0,ini);H_=GetPrivateProfileIntW(L"video",L"render_height",0,ini);vsync=GetPrivateProfileIntW(L"video",L"vsync",0,ini);show_fps=GetPrivateProfileIntW(L"video",L"show_fps",0,ini);show_cps=GetPrivateProfileIntW(L"video",L"show_cps",0,ini);{char*e=getenv("AF_FPS");int l=e?atoi(e):GetPrivateProfileIntW(L"video",L"fps_limit",0,ini);interval=l>0?1.0/(l<30?30:l):0;}if(W<320||H_<200){
 #ifdef _WIN32
   H_=GetSystemMetrics(SM_CYSCREEN);
 #else
