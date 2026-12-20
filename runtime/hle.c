@@ -88,6 +88,11 @@ void call_ind(CPU*c,u32 a){
  extern int host_cb(CPU*c,u32 a);if(host_cb(c,a))return;            /* buttons of the port's own */
  extern int jni_dispatch(CPU*c,u32 a);if(jni_dispatch(c,a))return;
  fatal("Bad jump to %08x from %s",a,sym_at(c->r[14]));}
+/* v1.4's own code sometimes returns past its call (skipping code it replaces) or for the function that called it:
+   unwind to the frame that has that address as a resume point, like a longjmp */
+int cave_ret(CPU*c,u32 t){u32 a=t&~1u;int lo=0,hi=resume_count-1;
+ while(lo<=hi){int m=(lo+hi)/2;if(resume_pts[m]==a){for(int i=0;i<15;i++)c->rr[i]=c->r[i];c->rr[15]=t;c->resume_pc=a;c->resume_sp=c->r[13];c->unw=1;return 1;}if(resume_pts[m]<a)lo=m+1;else hi=m-1;}
+ return 0;}
 void bad_insn(CPU*c,u32 a){fatal("Undefined instruction at %08x (%s)",a,sym_at(a));}
 void bad_stack(CPU*c,u32 w,u32 a){fatal("Unbalanced stack (%d) after call returning to %08x (%s)",(int)(c->r[13]-w),a,sym_at(a));}
 CPU*new_cpu(u32 sz){CPU*c=calloc(1,sizeof*c);u8*s=VirtualAlloc(0,sz,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);c->stack=s+sz-64;c->r[13]=(u32)c->stack&~7u;c->tid=GetCurrentThreadId();return c;}

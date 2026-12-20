@@ -43,7 +43,7 @@ static inline u32 cmp3(double a,double b,int un){return a<b?(u32)-1:a==b?0:a>b?1
 #define PUTF do{c->fl[0]=N;c->fl[1]=Z;c->fl[2]=C;c->fl[3]=V;}while(0)
 #define GETF do{N=c->fl[0];Z=c->fl[1];C=c->fl[2];V=c->fl[3];}while(0)
 #define RETF do{PUTF;return;}while(0)
-void bad_stack(CPU*c,u32 want,u32 at);
+void bad_stack(CPU*c,u32 want,u32 at);int cave_ret(CPU*c,u32 t);
 #define CALLB const u32 _sp=R(13)
 #define CALLE(a) if(UNLIKELY(R(13)!=_sp))bad_stack(c,_sp,a)
 void call_ind(CPU*c,u32 addr);
