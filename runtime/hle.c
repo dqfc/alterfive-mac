@@ -90,15 +90,20 @@ void call_ind(CPU*c,u32 a){
  fatal("Bad jump to %08x from %s",a,sym_at(c->r[14]));}
 /* v1.4's own code sometimes returns past its call (skipping code it replaces) or for the function that called it:
    unwind to the frame that has that address as a resume point, like a longjmp */
-int cave_ret(CPU*c,u32 t){u32 a=t&~1u;int lo=0,hi=resume_count-1;
- while(lo<=hi){int m=(lo+hi)/2;if(resume_pts[m]==a){for(int i=0;i<15;i++)c->rr[i]=c->r[i];c->rr[15]=t;c->resume_pc=a;c->resume_sp=c->r[13];c->unw=1;return 1;}if(resume_pts[m]<a)lo=m+1;else hi=m-1;}
- return 0;}
+static int is_entry(u32 a){for(int k=0;k<2;k++){u32 o=(a&~1u)-mods[k].base;if(o<mods[k].size)return ftab[k][o/2]!=0;}return 0;}
+int cave_ret(CPU*c,u32 t){u32 a=t&~1u;int lo=0,hi=resume_count-1,hit=0;
+ while(lo<=hi){int m=(lo+hi)/2;if(resume_pts[m]==a){hit=1;break;}if(resume_pts[m]<a)lo=m+1;else hi=m-1;}
+ /* not a known resume point: a function's start is a tail call; anything else (a caller's return address, or the
+    port's own code: 0xfffffff0) is returned to by unwinding, each call site checking its own return address */
+ if(!hit&&is_entry(a))return 0;
+ for(int i=0;i<15;i++)c->rr[i]=c->r[i];c->rr[15]=t;c->resume_pc=a;c->resume_sp=c->r[13];c->unw=1;return 1;}
 void bad_insn(CPU*c,u32 a){fatal("Undefined instruction at %08x (%s)",a,sym_at(a));}
 void bad_stack(CPU*c,u32 w,u32 a){fatal("Unbalanced stack (%d) after call returning to %08x (%s)",(int)(c->r[13]-w),a,sym_at(a));}
 CPU*new_cpu(u32 sz){CPU*c=calloc(1,sizeof*c);u8*s=VirtualAlloc(0,sz,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);c->stack=s+sz-64;c->r[13]=(u32)c->stack&~7u;c->tid=GetCurrentThreadId();return c;}
 u32 guest(u32 a,int n,...){CPU*c=cur;u32 sp=c->r[13],lr=c->r[14];va_list v;va_start(v,n);u32 x[12];for(int i=0;i<n;i++)x[i]=va_arg(v,u32);va_end(v);
  if(n>4){c->r[13]=(c->r[13]-4*(n-4))&~7u;for(int i=4;i<n;i++)M32(c->r[13]+4*(i-4))=x[i];}for(int i=0;i<n&&i<4;i++)c->r[i]=x[i];
- c->r[14]=c->tl=0xfffffff1;call_ind(c,a);if(c->unw)fatal("Uncaught exception / longjmp to %08x (%s)",c->resume_pc,sym_at(c->resume_pc));c->r[13]=sp;c->r[14]=lr;return c->r[0];}
+ c->r[14]=c->tl=0xfffffff1;call_ind(c,a);if(c->unw&&c->resume_pc==0xfffffff0u)resume(c);   /* v1.4 code returned for a function the port called */
+ if(c->unw)fatal("Uncaught exception / longjmp to %08x (%s)",c->resume_pc,sym_at(c->resume_pc));c->r[13]=sp;c->r[14]=lr;return c->r[0];}
 void restore_core(CPU*c){u32 p=c->r[0];for(int i=0;i<16;i++)c->rr[i]=M32(p+4*i);c->resume_pc=c->rr[15]&~1u;c->resume_sp=c->rr[13];c->unw=1;}
 H(setjmp){u32 b=A(0);for(int i=4;i<15;i++)M32(b+4*i)=c->r[i];RET(0);}
 H(sigsetjmp){h_setjmp(c);}

@@ -431,7 +431,8 @@ static void ed_cmd(u32 ui,u32 fn,int tag){u32 n=guest(G__ZN7cocos2d6CCNode6creat
 static void ed_song(u32 ui){u32 ch=guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,ui);u32 n=ch?guest(G__ZN7cocos2d7CCArray5countEv,1,ch):0;
  for(u32 i=0;i<n;i++){u32 m=guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,ch,i),play=guest(G__ZN7cocos2d6CCNode13getChildByTagEi,2,m,0x7a01),stop=guest(G__ZN7cocos2d6CCNode13getChildByTagEi,2,m,0x7a02);
   if(!play||!stop)continue;
-  if(guest(G__ZN7cocos2d6CCNode9isVisibleEv,1,play)&255)guest(0x5044cb1d,2,ui,play);else guest(0x5044cc11,2,ui,stop);return;}}
+  /* press whichever is showing: its own callback, wherever the version keeps it */
+  guest(G__ZN7cocos2d10CCMenuItem8activateEv,1,guest(G__ZN7cocos2d6CCNode9isVisibleEv,1,play)&255?play:stop);return;}}
 #define HELD(k) (GetKeyState(k)<0)
 /* returns 1 when the editor is open, so the key never becomes a jump tap on its toolbar */
 static int editor_key(WPARAM w,int rep){u32 ui=editor_ui();if(!ui)return 0;if(!editor_front())return 1;
