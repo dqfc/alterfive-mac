@@ -49,11 +49,14 @@ Editor layers
   when it is played.
 
 Editor: the pause menu
-  Checkboxes (left): Preview Mode, Enable Ground, then
+  Checkboxes (left):
+    Preview Mode: the background and ground in the level's colors instead of gray, following
+      the background and ground color triggers as you scroll.
+    Show Ground: shows the ground under the whole view.
     Show Hitboxes: shows what kills you (red), what you stand on (blue) and the rest (green).
-    Show Grid: turn the editor grid off or on.
+    Show Grid: turn the editor grid off or on. The start line, ground line and music lines stay.
     Preview Animations: spins saws and rotating decorations, as when playing. Saving keeps their rotation.
-    These three are remembered after the game is closed.
+    All five are remembered after the game is closed.
   Gray buttons (right):
     Select All, Select All Left, Select All Right: selects every object, or those left / right of the
       middle of the screen (only the kinds allowed in the Delete tab, see below).
@@ -66,7 +69,8 @@ Editor: Delete tab:
 Editor: Portals: select one ship, UFO, ball or cube portal and tick "Preview" to see the floor and ceiling of
   its part. Saved with the level.
 Editor: Start Pos: its popup has a "Disable" checkbox. A disabled Start Pos is skipped when playing.
-Editor: the Edit tab's third page has four small arrows that move the selection 1/60 of a block.
+Editor: the Edit tab has three pages. The second ends with four small arrows that move the selection 1/60 of a block;
+  the third has the flips, the 90 and 45 degree rotations and FREE.
 Editor: the grid goes six blocks under the ground.
 
 Main menu: the X button in the top left corner closes the game (it asks first).
@@ -87,3 +91,16 @@ Importing a save from Android
   Importing replaces the current save. The old one is kept in a backup-<date> folder in the save folder above;
   to go back, close the game and copy its files over the ones in the save folder.
   Saves from official Geometry Dash are converted to 1.51: newer icons, colours, levels and objects are left out.
+
+Wave 4 songs (10), songs 58 to 67 in the song lists:
+  ANTONYMPH by Vylet Pony            https://www.newgrounds.com/audio/listen/1538347   artist: https://vyletpony.newgrounds.com/
+  Massive Discharge by Zodin         https://www.newgrounds.com/audio/listen/565377
+  30.000 by ColBreakz                https://www.newgrounds.com/audio/listen/772738    artist: https://colbreakz.newgrounds.com/
+  Blaze by cornandbeans              https://www.newgrounds.com/audio/listen/71906
+  Summer Breeze by ForeverBound      https://www.newgrounds.com/audio/listen/622111
+  Up In My Jam by Kubbi              https://www.newgrounds.com/audio/listen/538102    artist: https://kubbi.newgrounds.com/
+  Captain Cool by Bossfight          https://www.newgrounds.com/audio/listen/402814
+  Powerful Sample Generator by TOWBEENZ   https://www.youtube.com/watch?v=PK1hErnozbk   artist: https://www.youtube.com/@towbeenz
+  Chaoz Airflow by ParagonX9         https://www.newgrounds.com/audio/listen/245921
+  Colors by Tobu                     https://www.youtube.com/watch?v=eyLml-zzXzw       artist: https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA
+  Each song's page in the game links to the song and its artist.

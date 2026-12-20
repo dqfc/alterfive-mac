@@ -61,7 +61,8 @@ CB(cb_layer){int d=G(_ZN7cocos2d6CCNode6getTagEv,SENDER)==2?1:-1,l=ed_layer+d;if
    skips it in the editor), so here they get a spin of their own, tagged SPIN_TAG, at the game's speeds: saws 300 (88) or
    360 degrees a second, the others 90 to 180, either way round. Each object's rotation before it started is kept, so saving
    and stopping put it back. */
-static int anim_on,anim_n;static u32 anim_btn;
+static int anim_on,anim_n,anim_pending;  /* anim_pending: turned on when the level's objects are there (the first frame) */
+static u32 anim_btn;
 #define SPIN_TAG 0x5a5
 #define ROT_N 8192
 static struct{u32 o;float r;}rots[ROT_N];
@@ -115,7 +116,7 @@ static const float DT_CX[3]={-140.f,-58.f,34.f};
 static int show_grid=1;
 static const char*const pref_key[3]={"afplus_show_hitboxes","afplus_show_grid","afplus_preview_animations"};
 static int pref(int i,int def){return G(_ZN7cocos2d13CCUserDefault13getBoolForKeyEPKcb,G(_ZN7cocos2d13CCUserDefault17sharedUserDefaultEv),(u32)pref_key[i],def)&255;}
-static void pref_put(int i,int v){G(_ZN7cocos2d13CCUserDefault13setBoolForKeyEPKcb,G(_ZN7cocos2d13CCUserDefault17sharedUserDefaultEv),(u32)pref_key[i],v);}
+static void pref_put(int i,int v){u32 u=G(_ZN7cocos2d13CCUserDefault17sharedUserDefaultEv);G(_ZN7cocos2d13CCUserDefault13setBoolForKeyEPKcb,u,(u32)pref_key[i],v);G(_ZN7cocos2d13CCUserDefault5flushEv,u);}
 CB(cb_grid){show_grid=!show_grid;pref_put(1,show_grid);}CB_END
 static const char*class_of(u32 n){return (const char*)(uintptr_t)M32(M32(M32(n)-4)+4);}
 static int is_class(u32 n,const char*c){const char*k=class_of(n);return k&&strstr(k,c)!=0;}
@@ -155,6 +156,7 @@ HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!le
  float ts=0.5f,ls=0.35f,y=z.y-PB_CTOP;
  if(tm&&lp&&lg){if(py(tg[0])<py(tg[1])){u32 t=tg[0];tg[0]=tg[1];tg[1]=t;}
   ts=u2f(G(_ZN7cocos2d6CCNode8getScaleEv,tg[0]));ls=u2f(G(_ZN7cocos2d6CCNode8getScaleEv,lp))*1.55f;
+  G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,lg,(u32)"Show Ground");
   G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,lp,f2u(ls));G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,lg,f2u(ls));
   check_row(self,tm,tg[0],lp,y);check_row(self,tm,tg[1],lg,y-PB_CDY);}
  else{tm=G(_ZN7cocos2d6CCMenu6createEv);VCALL(self,0xf0,tm,10);setpos(tm,0,0);PLOG("pause menu: v1.4's checkboxes not found\n");}
@@ -262,9 +264,12 @@ HOOK(_ZN9PlayLayer22createObjectsFromSetupESs){u32 pl=ARG(0);unsigned char f0=M8
 
 HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;u32 r=ORIG();
  if(r&255){ui_=ui;lel_=M32(ui+0x1cc);anim_on=0;memset(rots,0,sizeof rots);hit_btn=anim_btn=0;memset(mode_tog,0,sizeof mode_tog);add_layer_arrows(ui);add_delete_tab(ui);add_preview_check(ui);add_overlay(lel_);
-  show_hit=pref(0,0);show_grid=pref(1,1);if(pref(2,0))anim_set(1);}
+  show_hit=pref(0,0);show_grid=pref(1,1);anim_pending=pref(2,0);}
  RET(r);}HOOK_END
-HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0;sel_mode=0;RET(ORIG());}HOOK_END
+static void merge_pages(void);static u32 fine_btn[4];
+static u32 bg_spr;static int lel_initing;
+HOOK(_ZN7cocos2d8CCSprite6createEPKc){u32 r=ORIG();if(lel_initing&&!bg_spr)bg_spr=r;RET(r);}HOOK_END
+HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0;sel_mode=0;memset(fine_btn,0,sizeof fine_btn);bg_spr=0;lel_initing=1;u32 r=ORIG();lel_initing=0;if(r&255)merge_pages();RET(r);}HOOK_END
 
 /* Edit tab: four more move buttons, which the button bar puts on the page after AlterFive's rotate buttons */
 static u32 move_ui;
@@ -272,8 +277,29 @@ HOOK(_ZN8EditorUI14createMoveMenuEv){move_ui=ARG(0);u32 r=ORIG();move_ui=0;RET(r
 HOOK(_ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE){u32 arr=ARG(0);
  if(move_ui&&arr){static const char*const fr[4]={"edit_upBtn_001.png","edit_downBtn_001.png","edit_leftBtn_001.png","edit_rightBtn_001.png"};
   for(int i=0;i<4;i++){u32 it=G(_ZN8EditorUI15getSpriteButtonEPKcMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuEf,move_ui,(u32)fr[i],SEL(cb_step),0,0,f2u(0.9f));
-   if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);}}
+   if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);fine_btn[i]=it;}}
  RET(ORIG());}HOOK_END
+/* Then (once v1.4 has added its own page of 45 and FREE rotate buttons) three pages instead of four:
+   page 2 is the small moves and the 1/60 arrows, page 3 the flips, the 90, 45 and FREE rotates. The buttons are moved, not copied. */
+static u32 page_menu(u32 pg){u32 ch=pg?G(_ZN7cocos2d6CCNode11getChildrenEv,pg):0;for(u32 i=0;i<cnt(ch);i++)if(is_class(at(ch,i),"CCMenu"))return at(ch,i);return 0;}
+static void move_item(u32 it,u32 menu,float x,float y){G(_ZN7cocos2d8CCObject6retainEv,it);G(_ZN7cocos2d6CCNode26removeFromParentAndCleanupEb,it,0);
+ VCALL(menu,0xec,it);setpos(it,x,y);G(_ZN7cocos2d8CCObject7releaseEv,it);}
+static void merge_pages(void){if(!fine_btn[0])return;
+ u32 m3=G(_ZN7cocos2d6CCNode9getParentEv,fine_btn[0]),pg3=m3?G(_ZN7cocos2d6CCNode9getParentEv,m3):0,bs=pg3;
+ while(bs&&!is_class(bs,"BoomScrollLayer"))bs=G(_ZN7cocos2d6CCNode9getParentEv,bs);
+ int n=bs?(int)G(_ZN15BoomScrollLayer13getTotalPagesEv,bs):0;
+ if(n!=4||G(_ZN15BoomScrollLayer7getPageEi,bs,2)!=pg3){PLOG("edit pages: left as they are (%d pages)\n",n);return;}
+ u32 m2=page_menu(G(_ZN15BoomScrollLayer7getPageEi,bs,1)),pg4=G(_ZN15BoomScrollLayer7getPageEi,bs,3),m4=page_menu(pg4);
+ u32 c2=m2?G(_ZN7cocos2d6CCNode11getChildrenEv,m2):0,c4=m4?G(_ZN7cocos2d6CCNode11getChildrenEv,m4):0;
+ if(cnt(c2)!=12||cnt(c4)!=3){PLOG("edit pages: left as they are (%u and %u buttons)\n",cnt(c2),cnt(c4));return;}
+ u32 b2[12],b4[3];float sx[12],sy[12];for(int k=0;k<12;k++){b2[k]=at(c2,k);sx[k]=px(b2[k]);sy[k]=py(b2[k]);}for(int k=0;k<3;k++)b4[k]=at(c4,k);
+ for(int k=0;k<4;k++)move_item(b2[8+k],m3,sx[k],sy[k]);
+ for(int k=0;k<3;k++)move_item(b4[k],m3,sx[4+k],sy[4+k]);
+ for(int k=0;k<4;k++)move_item(fine_btn[k],m2,sx[8+k],sy[8+k]);
+ G(_ZN15BoomScrollLayer10removePageEPN7cocos2d7CCLayerE,bs,pg4);
+ u32 dots=M32(bs+0x13c);   /* the page dots (sprites), one per page when it was made: the removed page's goes too */
+ if(dots&&is_class(dots,"CCArray")&&cnt(dots)==4){u32 d=at(dots,3);G(_ZN7cocos2d6CCNode26removeFromParentAndCleanupEb,d,1);G(_ZN7cocos2d7CCArray16removeLastObjectEb,dots,1);}
+ G(_ZN15BoomScrollLayer10updateDotsEv,bs);PLOG("edit pages: merged into 3\n");}
 
 /* objects outside the current layer, or not matching the select filter, cannot be picked */
 HOOK(_ZN16LevelEditorLayer13objectsInRectEN7cocos2d6CCRectE){u32 a=ORIG();if(ed_layer<0&&!sel_mode)RET(a);
@@ -326,7 +352,11 @@ static void draw_portals(View*v){int*age=&portal_age;if(!(*age)--||!nport){*age=
 static View view_of(u32 node){PPt w=winsize(),a=to_node(node,0,0),b=to_node(node,w.x,w.y);
  View v={a.x<b.x?a.x:b.x,a.x<b.x?b.x:a.x,a.y<b.y?a.y:b.y,a.y<b.y?b.y:a.y};return v;}
 /* the grid layer draws under the objects: six cells under the ground */
-HOOK(_ZN13DrawGridLayer4drawEv){u32 self=ARG(0);if(lel_&&!show_grid)RET(0);u32 r=ORIG();if(!lel_)RET(r);View v=view_of(self);
+/* Show Grid off: the game draws its grid lines black and the start and ground lines white; only the black ones are left out */
+static int grid_skip,grid_black;
+HOOK(_ZN7cocos2d13ccDrawColor4BEhhhh){if(grid_skip)grid_black=!(ARG(0)&255)&&!(ARG(1)&255)&&!(ARG(2)&255);RET(ORIG());}HOOK_END
+HOOK(_ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_){if(grid_skip&&grid_black)RET(0);RET(ORIG());}HOOK_END
+HOOK(_ZN13DrawGridLayer4drawEv){u32 self=ARG(0);grid_skip=lel_&&!show_grid;grid_black=0;u32 r=ORIG();grid_skip=0;if(!lel_||!show_grid)RET(r);View v=view_of(self);
  GL_LINE_WIDTH(1.f);rgba(0,0,0,90);float gx0=floorf(v.x0/30)*30;if(gx0<0)gx0=0;
  for(float x=gx0;x<=v.x1;x+=30)line(x,90-180,x,90);for(int k=1;k<=6;k++)line(gx0,90-30.f*k,v.x1,90-30.f*k);
  rgba(255,255,255,255);RET(r);}HOOK_END
@@ -336,10 +366,92 @@ HOOK(_ZN13DrawGridLayer4drawEv){u32 self=ARG(0);if(lel_&&!show_grid)RET(0);u32 r
 static u32 ovl_vt[2+NODE_VT_WORDS];   /* with the offset-to-top and type info words in front, as in a real vtable */
 static void preview_check_update(void);
 static void sp_popup_update(void);
-CB(ovl_draw){if(!lel_)return;preview_check_update();sp_popup_update();View v=view_of(SELF);
+/* Show Ground: v1.4 keeps the setting as bit 4 of the level layer's tag and adds a ground layer (tag 0x6764) that it never shows.
+   Ours: copies of the game's ground, side by side under the view, wherever it is scrolled or zoomed to. */
+#define GROUND_TAG 0x6764
+#define NGROUND 8
+static u32 grounds[NGROUND];static int nground;static u8 ground_col0[3]={255,255,255};
+static u32 make_ground(u32 gl){u32 g=G(_ZN13GJGroundLayer6createEv);if(!g)return 0;
+ u32 sp=G(_ZNK13GJGroundLayer15getGroundSpriteEv,g),ln=G(_ZNK13GJGroundLayer7getLineEv,g),ch=G(_ZN7cocos2d6CCNode11getChildrenEv,g);
+ for(u32 i=0;i<cnt(ch);i++){u32 c=at(ch,i);if(c!=sp&&c!=ln)G(_ZN7cocos2d6CCNode10setVisibleEb,c,0);}
+
+ if(ln)G(_ZN7cocos2d8CCSprite12setBlendFuncENS_12_ccBlendFuncE,ln,0x302,0x303);
+ if(sp){const u8*c=(const u8*)(uintptr_t)G(_ZN7cocos2d8CCSprite8getColorEv,sp);if(c)memcpy(ground_col0,c,3);}   /* normal blending: its own (additive) would stay set for the grid lines after it, making the black ones vanish */
+ VCALL(gl,0xf0,g,-2);return g;}
+static void ground_update(void){static u32 for_lel;if(for_lel!=lel_){for_lel=lel_;nground=0;memset(grounds,0,sizeof grounds);}   /* a new editor: the old copies went with it */
+ u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
+ u32 v14g=G(_ZN7cocos2d6CCNode13getChildByTagEi,gl,GROUND_TAG);if(v14g)G(_ZN7cocos2d6CCNode10setVisibleEb,v14g,0);
+ int on=(G(_ZN7cocos2d6CCNode6getTagEv,gl)&4)!=0,need=0;float x=0,w=winsize().x;
+ if(on){View v=view_of(gl);float gw=0;
+  if(!grounds[0]){grounds[0]=make_ground(gl);nground=grounds[0]?1:0;}
+  if(grounds[0])gw=u2f(G(_ZNK13GJGroundLayer14getGroundWidthEv,grounds[0]));
+  if(gw<1)gw=w;x=floorf(v.x0/gw)*gw;need=(int)ceilf((v.x1-x)/w);if(need<1)need=1;if(need>NGROUND)need=NGROUND;
+  while(nground<need){u32 g=make_ground(gl);if(!g)break;grounds[nground++]=g;}}
+ for(int i=0;i<nground;i++){int vis=i<need;G(_ZN7cocos2d6CCNode10setVisibleEb,grounds[i],vis);if(vis)setpos(grounds[i],x+i*w,0);}}
+/* Preview Mode (bit 2 of the level layer's tag, v1.4's checkbox): the background and the ground in the level's colors,
+   the start colors changed by the BG (29) and G (30) color triggers left of the middle of the view, as when playing */
+typedef struct{float cx,bx,gx;u32 bg,g;}Tint;
+static void tint_one(u32 o,void*x){Tint*t=x;u32 k=obj_key(o);if(k!=29&&k!=30)return;float ox=px(o);if(ox>t->cx)return;
+ if(k==29&&ox>=t->bx){t->bx=ox;t->bg=G(_ZNK10GameObject12getTintColorEv,o);}else if(k==30&&ox>=t->gx){t->gx=ox;t->g=G(_ZNK10GameObject12getTintColorEv,o);}}
+static void set_rgb(u32 spr,u32 c){u8 b[4]={c&255,(c>>8)&255,(c>>16)&255,0};G(_ZN7cocos2d8CCSprite8setColorERKNS_10_ccColor3BE,spr,(u32)b);}
+static void preview_update(void){static int was;u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
+ int on=(G(_ZN7cocos2d6CCNode6getTagEv,gl)&2)!=0;if(!on&&!was)return;
+ u32 bg=0xffffff,gc=ground_col0[0]|ground_col0[1]<<8|ground_col0[2]<<16;
+ if(on){u32 ls=G(_ZNK16LevelEditorLayer16getLevelSettingsEv,lel_);View v=view_of(gl);
+  Tint t={(v.x0+v.x1)/2,-1e9f,-1e9f,ls?G(_ZNK19LevelSettingsObject15getStartBGColorEv,ls):0xffffff,ls?G(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc};
+  each_object(lel_,tint_one,&t);bg=t.bg;gc=t.g;}
+ was=on;if(bg_spr&&is_class(bg_spr,"CCSprite"))set_rgb(bg_spr,bg);
+ for(int i=0;i<nground;i++){u32 sp=G(_ZNK13GJGroundLayer15getGroundSpriteEv,grounds[i]);if(sp)set_rgb(sp,gc);}}
+CB(ovl_draw){if(!lel_)return;ground_update();preview_update();if(anim_pending){anim_pending=0;anim_set(1);}preview_check_update();sp_popup_update();View v=view_of(SELF);
  draw_portals(&v);
  if(show_hit){GL_LINE_WIDTH(1.5f);each_object(lel_,hit_one,&v);}
  rgba(255,255,255,255);GL_LINE_WIDTH(1.f);}CB_END
 static void add_overlay(u32 lel){u32 g=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel),n=G(_ZN7cocos2d6CCNode6createEv);if(!g||!n)return;
  u32 vt=M32(n)-8;for(int i=0;i<2+NODE_VT_WORDS;i++)ovl_vt[i]=M32(vt+4*i);ovl_vt[2+0x10c/4]=SEL(ovl_draw);
  M32(n)=(u32)(uintptr_t)&ovl_vt[2];VCALL(g,0xf0,n,0x7fff);}
+
+/* Wave 4 songs: ids 57-66 after AlterFive's 0-56, five new artists 37-41 after its 0-35 (36 is its empty entry).
+   The desktop build hooks the game's LevelTools functions, which AlterFive's extension answers (ORIG is the extension's);
+   on Android the extension has hooked those already, so its own functions are hooked instead. The song pickers' limits
+   are raised to match: recomp.py PATCHES_ALL on desktop, song_limits() below on Android. */
+#define SONG4_FIRST 57
+#define ART4_FIRST 37
+static const struct{const char*title,*file,*url;int artist;}song4[10]={
+ {"ANTONYMPH","ANTONYMPH.mp3","https://www.newgrounds.com/audio/listen/1538347",37},
+ {"Massive Discharge","MassiveDischarge.mp3","https://www.newgrounds.com/audio/listen/565377",30},
+ {"30.000","30000.mp3","https://www.newgrounds.com/audio/listen/772738",38},
+ {"Blaze","Blaze.mp3","https://www.newgrounds.com/audio/listen/71906",20},
+ {"Summer Breeze","SummerBreeze.mp3","https://www.newgrounds.com/audio/listen/622111",3},
+ {"Up In My Jam","UpInMyJam.mp3","https://www.newgrounds.com/audio/listen/538102",39},
+ {"Captain Cool","CaptainCool.mp3","https://www.newgrounds.com/audio/listen/402814",16},
+ {"Powerful Sample Generator","PowerfulSampleGenerator.mp3","https://www.youtube.com/watch?v=PK1hErnozbk",40},
+ {"Chaoz Airflow","ChaozAirflow.mp3","https://www.newgrounds.com/audio/listen/245921",8},
+ {"Colors","Colors.mp3","https://www.youtube.com/watch?v=eyLml-zzXzw",41}};
+static const struct{const char*name,*url;}art4[5]={
+ {"Vylet Pony","https://vyletpony.newgrounds.com/"},{"ColBreakz","https://colbreakz.newgrounds.com/"},
+ {"Kubbi","https://kubbi.newgrounds.com/"},{"TOWBEENZ","https://www.youtube.com/@towbeenz"},
+ {"Tobu","https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA"}};
+#define S4(i) ((unsigned)((int)(i)-SONG4_FIRST)<10u)
+#define A4(i) ((unsigned)((int)(i)-ART4_FIRST)<5u)
+#define SONG4_BODY(field) {int i=(int)ARG(0);if(S4(i))RET((u32)(uintptr_t)song4[i-SONG4_FIRST].field);RET(ORIG());}
+#define ART4_BODY(field) {int i=(int)ARG(0);if(A4(i))RET((u32)(uintptr_t)art4[i-ART4_FIRST].field);RET(ORIG());}
+#ifdef PLUS_ANDROID
+HOOK(_ZN14LevelToolsHook14getAudioTitleHEi)SONG4_BODY(title)HOOK_END
+HOOK(_ZN14LevelToolsHook17getAudioFileNameHEi)SONG4_BODY(file)HOOK_END
+HOOK(_ZN14LevelToolsHook12urlForAudioHEi)SONG4_BODY(url)HOOK_END
+HOOK(_ZN14LevelToolsHook15artistForAudioHEi){int i=(int)ARG(0);if(S4(i))RET((u32)song4[i-SONG4_FIRST].artist);RET(ORIG());}HOOK_END
+HOOK(_ZN14LevelToolsHook14nameForArtistHEi)ART4_BODY(name)HOOK_END
+HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(url)HOOK_END
+/* LevelSettingsLayer::selectSong / audioNext and SongsLayer::customSetup in v1.4's armeabi-v7a libgame.so: the extension
+   sets these to 56 / 57 when it loads; one more each for the ten songs. Thumb "cmp/movs rN, #imm": the low byte is imm. */
+void plus_song_limits(u32 base){static const struct{u32 off;u8 op,from,to;}p[4]={{0x145820,0x29,0x38,0x42},{0x145824,0x21,0x38,0x42},{0x14586c,0x28,0x38,0x42},{0x166df6,0x2d,0x39,0x43}};
+ for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||b[0]!=p[i].from){PLOG("song limit %d not as expected (%02x%02x): songs 58-67 off\n",i,b[1],b[0]);return;}}
+ for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,p[i].to);}}
+#else
+HOOK(_ZN10LevelTools13getAudioTitleEi)SONG4_BODY(title)HOOK_END
+HOOK(_ZN10LevelTools16getAudioFileNameEi)SONG4_BODY(file)HOOK_END
+HOOK(_ZN10LevelTools11urlForAudioEi)SONG4_BODY(url)HOOK_END
+HOOK(_ZN10LevelTools14artistForAudioEi){int i=(int)ARG(0);if(S4(i))RET((u32)song4[i-SONG4_FIRST].artist);RET(ORIG());}HOOK_END
+HOOK(_ZN10LevelTools13nameForArtistEi)ART4_BODY(name)HOOK_END
+HOOK(_ZN10LevelTools14ngURLForArtistEi)ART4_BODY(url)HOOK_END
+#endif

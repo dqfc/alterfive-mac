@@ -43,7 +43,7 @@ void plus_line_width(float);
 typedef __SIZE_TYPE__ size_t;
 void*memcpy(void*,const void*,size_t);void*memset(void*,int,size_t);char*strchr(const char*,int);size_t strlen(const char*);char*strstr(const char*,const char*);int strcmp(const char*,const char*);
 int snprintf(char*,size_t,const char*,...);int atoi(const char*);void qsort(void*,size_t,size_t,int(*)(const void*,const void*));
-float floorf(float);
+float floorf(float);float ceilf(float);
 typedef uint32_t u32;typedef uint16_t u16;typedef uint8_t u8;typedef int32_t s32;
 static inline u32 f2u(float f){u32 u;memcpy(&u,&f,4);return u;}
 static inline float u2f(u32 u){float f;memcpy(&f,&u,4);return f;}
@@ -67,6 +67,7 @@ typedef u32(*fn8)(u32,u32,u32,u32,u32,u32,u32,u32);
 #define SEL(n) ((u32)(uintptr_t)&n)
 void plus_log(const char*f,...);
 #define PLOG(...) plus_log(__VA_ARGS__)
+void plus_poke8(u32 a,u8 v);
 void glLineWidth(float);
 #define GL_LINE_WIDTH(w) glLineWidth(w)
 #endif

@@ -3,6 +3,18 @@ void f_501430b0(CPU*);
 #define ORIG__ZN10GameObject13getSaveStringEv f_501430b0
 void f_50144ce8(CPU*);
 #define ORIG__ZN10GameObject16objectFromStringESs f_50144ce8
+void f_5081b454(CPU*);
+#define ORIG__ZN10LevelTools11urlForAudioEi f_5081b454
+void f_5081afd8(CPU*);
+#define ORIG__ZN10LevelTools13getAudioTitleEi f_5081afd8
+void f_5081b1f0(CPU*);
+#define ORIG__ZN10LevelTools13nameForArtistEi f_5081b1f0
+void f_5081b874(CPU*);
+#define ORIG__ZN10LevelTools14artistForAudioEi f_5081b874
+void f_5081b330(CPU*);
+#define ORIG__ZN10LevelTools14ngURLForArtistEi f_5081b330
+void f_5081b670(CPU*);
+#define ORIG__ZN10LevelTools16getAudioFileNameEi f_5081b670
 void f_5014550c(CPU*);
 #define ORIG__ZN13DrawGridLayer4drawEv f_5014550c
 void f_5015c7c8(CPU*);
@@ -25,6 +37,12 @@ void f_5014656c(CPU*);
 #define ORIG__ZN16LevelEditorLayer23createObjectsFromStringESs f_5014656c
 void f_50146f14(CPU*);
 #define ORIG__ZN16LevelEditorLayer4initEP11GJGameLevel f_50146f14
+void f_5017393c(CPU*);
+#define ORIG__ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_ f_5017393c
+void f_50174304(CPU*);
+#define ORIG__ZN7cocos2d13ccDrawColor4BEhhhh f_50174304
+void f_501bbb2e(CPU*);
+#define ORIG__ZN7cocos2d8CCSprite6createEPKc f_501bbb2e
 void f_50148b40(CPU*);
 #define ORIG__ZN8EditorUI14createMoveMenuEv f_50148b40
 void f_5014b1c4(CPU*);

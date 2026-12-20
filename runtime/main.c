@@ -215,7 +215,7 @@ int host_cb(CPU*c,u32 a){a&=~1u;if(a>=CB_BASE&&a<CB_BASE+4*ncb){cbs[(a-CB_BASE)/
    Here they live in memory and in settings.ini [v1.4]; its Noclip, Confirm Exit and No Particles stay off (the port has its own). */
 typedef struct{const char*k;float v;int set,ini,off;}V14;
 static V14 v14[40]={{"gdps_hideAttempts",0,0,1},{"gdps_hidePractice",0,0,1},{"gdps_percentage",0,0,1},{"gdps_hitboxes",0,0,1},{"gdps_pmSync",0,0,1},
- {"gdps_noglow",0,0,1},{"gdps_nopulse",0,0,1},{"gdps_music_vol",0,0,1},{"gdps_sfx_vol",0,0,1},
+ {"gdps_noglow",0,0,1},{"gdps_nopulse",0,0,1},{"gdps_preview_mode",0,0,1},{"gdps_preview_ground",0,0,1},{"gdps_music_vol",0,0,1},{"gdps_sfx_vol",0,0,1},
  {"gdps_noclip",0,0,0,1},{"gdps_confirmExit",0,0,0,1},{"gdps_noparticles",0,0,0,1},{"gdps_noParticles",0,0,0,1}};
 static void settings_path(wchar_t*w);
 static V14*v14_find(const char*k){int i=0;for(;i<40&&v14[i].k;i++)if(!strcmp(v14[i].k,k))return &v14[i];if(i==40)return 0;v14[i].k=_strdup(k);return &v14[i];}
