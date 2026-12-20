@@ -1,6 +1,8 @@
 /* AlterFive Plus: game features written once, built two ways.
    Desktop (PLUS_DESKTOP): part of the Windows/Mac runtime; game functions run translated, through guest().
    Android (PLUS_ANDROID): a small ARM library, libafplus.so, loaded next to libgame.so; game functions are called directly.
+   iOS (PLUS_IOS, with PLUS_ANDROID's calling scheme): a Substrate tweak, AlterFivePlus.dylib (ios-port/plus); game
+   addresses come from ios-port/symmap.py, and the few functions iOS doesn't have are small replacements in its loader.
 
    G(sym, args...)     call a libgame function by its mangled name, with up to 8 word arguments; returns r0
    VCALL(o, off, ...)  call virtual function at vtable offset off on object o
@@ -11,7 +13,7 @@
                             SEL(name) is the value to pass as the selector's function word */
 #ifndef PLUS_H
 #define PLUS_H
-#ifndef PLUS_ANDROID
+#if !defined(PLUS_ANDROID)&&!defined(PLUS_IOS)
 #define PLUS_DESKTOP
 #endif
 #include <stdint.h>
@@ -39,7 +41,7 @@ u32 plus_cb_addr(void(*f)(CPU*));
 #define PLOG(...) LOG(__VA_ARGS__)
 void plus_line_width(float);
 #define GL_LINE_WIDTH(w) plus_line_width(w)
-#else /* PLUS_ANDROID: built without the NDK, so the few libc functions used are declared here */
+#else /* PLUS_ANDROID and PLUS_IOS: built without an SDK, so the few libc functions used are declared here */
 typedef __SIZE_TYPE__ size_t;
 void*memcpy(void*,const void*,size_t);void*memset(void*,int,size_t);char*strchr(const char*,int);size_t strlen(const char*);char*strstr(const char*,const char*);int strcmp(const char*,const char*);
 int snprintf(char*,size_t,const char*,...);int atoi(const char*);void qsort(void*,size_t,size_t,int(*)(const void*,const void*));
@@ -68,8 +70,13 @@ typedef u32(*fn8)(u32,u32,u32,u32,u32,u32,u32,u32);
 void plus_log(const char*f,...);
 #define PLOG(...) plus_log(__VA_ARGS__)
 void plus_poke8(u32 a,u8 v);
+#ifdef PLUS_IOS
+void plus_line_width(float);
+#define GL_LINE_WIDTH(w) plus_line_width(w)
+#else
 void glLineWidth(float);
 #define GL_LINE_WIDTH(w) glLineWidth(w)
+#endif
 #endif
 
 #define G(s,...) CALLF(SYM(s) __VA_OPT__(,) __VA_ARGS__)

@@ -61,7 +61,7 @@ CB(cb_layer){int d=G(_ZN7cocos2d6CCNode6getTagEv,SENDER)==2?1:-1,l=ed_layer+d;if
    skips it in the editor), so here they get a spin of their own, tagged SPIN_TAG, at the game's speeds: saws 300 (88) or
    360 degrees a second, the others 90 to 180, either way round. Each object's rotation before it started is kept, so saving
    and stopping put it back. */
-static int anim_on,anim_n,anim_pending;  /* anim_pending: turned on when the level's objects are there (the first frame) */
+static int anim_on,anim_n,anim_pending,anim_tries;  /* anim_pending: turned on when the level's objects are there (the first frame) */
 static u32 anim_btn;
 #define SPIN_TAG 0x5a5
 #define ROT_N 8192
@@ -75,10 +75,23 @@ static void anim_one(u32 o,void*x){float sp=spin_speed(o);if(sp==0)return;anim_n
   u32 a=G(_ZN7cocos2d15CCRepeatForever6createEPNS_16CCActionIntervalE,G(_ZN7cocos2d10CCRotateBy6createEff,f2u(1.f),f2u(sp)));
   M32(a+0x20)=SPIN_TAG;G(_ZN7cocos2d6CCNode9runActionEPNS_8CCActionE,o,a);}
  else if(!want&&animating(o)){G(_ZN7cocos2d6CCNode15stopActionByTagEi,o,SPIN_TAG);float*r=rot_slot(o,0);if(r)G(_ZN10GameObject11setRotationEf,o,f2u(*r));}}
-static void anim_set(int on){if(!lel_)return;anim_on=on;anim_n=0;each_object(lel_,anim_one,&on);if(!on)memset(rots,0,sizeof rots);PLOG("editor animation %s: %d objects\n",on?"on":"off",anim_n);}
+static void anim_set(int on){if(!lel_)return;anim_on=on;anim_n=0;each_object(lel_,anim_one,&on);if(!on)memset(rots,0,sizeof rots);if(!anim_pending||anim_n)PLOG("editor animation %s: %d objects\n",on?"on":"off",anim_n);}
 
 /* ---- hitboxes, portal grounds, underground grid: drawn by the editor's grid layer */
 static int show_hit;static u32 hit_btn;
+/* Preview Mode and Show Ground: v1.4's checkboxes keep them in the level layer's tag (bits 2 and 4). AlterFive's iOS version has no
+   such checkboxes; there the pause menu gets its own, kept here */
+static int own_checks,own_pv,own_gr;
+
+#ifdef PLUS_DEBUG
+static int dbg_frames,dbg_hits,dbg_objs;
+#define DBG(...) PLOG(__VA_ARGS__)
+#define DBG_N(v) (v++)
+#else
+#define DBG(...) ((void)0)
+#define DBG_N(v) ((void)0)
+#endif
+
 
 static void pref_put(int i,int v);
 /* ---- the buttons */
@@ -98,6 +111,8 @@ CB(cb_align){u32 ui=SELF;int t=G(_ZN7cocos2d6CCNode6getTagEv,SENDER),n=selected(
 /* 1/60 of a block (30 units) */
 CB(cb_step){u32 ui=SELF;int t=G(_ZN7cocos2d6CCNode6getTagEv,SENDER),n=selected(ui,sel_buf,20000);const float s=0.5f;
  PPt p=pt(t==3?-s:t==4?s:0,t==1?s:t==2?-s:0);for(int i=0;i<n;i++)G(_ZN8EditorUI10moveObjectEP10GameObjectN7cocos2d7CCPointE,ui,sel_buf[i],(u32)&p);}CB_END
+CB(cb_pv){own_pv=!own_pv;}CB_END
+CB(cb_gr){own_gr=!own_gr;}CB_END
 CB(cb_hit){show_hit=!show_hit;pref_put(0,show_hit);}CB_END
 CB(cb_anim){anim_set(!anim_on);pref_put(2,anim_on);}CB_END
 
@@ -159,7 +174,8 @@ HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!le
   G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,lg,(u32)"Show Ground");
   G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,lp,f2u(ls));G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,lg,f2u(ls));
   check_row(self,tm,tg[0],lp,y);check_row(self,tm,tg[1],lg,y-PB_CDY);}
- else{tm=G(_ZN7cocos2d6CCMenu6createEv);VCALL(self,0xf0,tm,10);setpos(tm,0,0);PLOG("pause menu: v1.4's checkboxes not found\n");}
+ else{tm=G(_ZN7cocos2d6CCMenu6createEv);VCALL(self,0xf0,tm,10);setpos(tm,0,0);own_checks=1;   /* AlterFive's iOS version */
+  new_check(self,tm,"Preview Mode",SEL(cb_pv),own_pv,y,ts,ls);new_check(self,tm,"Show Ground",SEL(cb_gr),own_gr,y-PB_CDY,ts,ls);}
  new_check(self,tm,"Show Hitboxes",SEL(cb_hit),show_hit,y-2*PB_CDY,ts,ls);
  new_check(self,tm,"Show Grid",SEL(cb_grid),show_grid,y-3*PB_CDY,ts,ls);
  new_check(self,tm,"Preview Animations",SEL(cb_anim),anim_on,y-4*PB_CDY,ts,ls);
@@ -234,7 +250,11 @@ static u32 sp_obj;
 CB(cb_sp_disable){u32 o=sp_obj;if(o)obj_put(o,obj_data(o)^DISABLED_BIT);}CB_END
 static u32 find_label(u32 n,const char*t,int depth){if(is_class(n,"CCLabelBMFont")){const char*k=(const char*)(uintptr_t)G(_ZN7cocos2d13CCLabelBMFont9getStringEv,n);return k&&!strcmp(k,t)?n:0;}
  if(depth<=0)return 0;u32 ch=G(_ZN7cocos2d6CCNode11getChildrenEv,n);for(u32 i=0;i<cnt(ch);i++){u32 r=find_label(at(ch,i),t,depth-1);if(r)return r;}return 0;}
-static void sp_popup_update(void){u32 o=ui_?SELECTED1(ui_):0;if(!o||obj_key(o)!=31)return;
+static void sp_popup_update(void){
+#ifdef PLUS_IOS
+ return;   /* AlterFive's iOS version has no Start Pos popup */
+#endif
+ u32 o=ui_?SELECTED1(ui_):0;if(!o||obj_key(o)!=31)return;
  u32 sc=ui_,p;while((p=G(_ZN7cocos2d6CCNode9getParentEv,sc)))sc=p;
  u32 ch=G(_ZN7cocos2d6CCNode11getChildrenEv,sc);
  for(u32 i=cnt(ch);i-->0;){u32 c=at(ch,i);if(c==lel_||c==ui_)continue;u32 t=find_label(c,"Start Pos",3);if(!t)continue;
@@ -247,7 +267,8 @@ static void sp_popup_update(void){u32 o=ui_?SELECTED1(ui_):0;if(!o||obj_key(o)!=
   float ts=0.7f,ls=0.5f;for(int k=0;k<n;k++)if(py(tg[k])<y+1)ts=u2f(G(_ZN7cocos2d6CCNode8getScaleEv,tg[k]));u32 fl=find_label(L,"Flip",1);if(fl)ls=u2f(G(_ZN7cocos2d6CCNode8getScaleEv,fl));
   sp_obj=o;check_box(ui_,menu,"Disable",SEL(cb_sp_disable),SP_TAG,(obj_data(o)&DISABLED_BIT)!=0,(x0+x1)/2-SP_DX,y-SP_DY,ts,ls);return;}}
 /* playing: GameObject::objectFromString notes each Start Pos the level creates; afterwards the one started from is
-   chosen again among those not disabled, as v1.4 does (the furthest right) */
+   chosen again among those not disabled, as v1.4 does (the furthest right). Not on iOS: its PlayLayer has no v1.4 fields */
+#ifndef PLUS_IOS
 static int in_setup,nsp;static u32 sp_list[256];static unsigned char sp_dis[256];
 HOOK(_ZN10GameObject16objectFromStringESs){u32 str=M32(ARG(0)),v=in_setup&&str?layer_in((const char*)(uintptr_t)str):0;u32 o=ORIG();
  if(in_setup&&o&&nsp<256&&obj_key(o)==31){sp_list[nsp]=o;sp_dis[nsp]=(v&DISABLED_BIT)!=0;nsp++;}RET(o);}HOOK_END
@@ -261,10 +282,12 @@ HOOK(_ZN9PlayLayer22createObjectsFromSetupESs){u32 pl=ARG(0);unsigned char f0=M8
  if(best){PPt q=pt(px(best),py(best));G(_ZN7cocos2d7CCPointaSERKS0_,pl+0x290,(u32)&q);M8(pl+0x278)=1;
   G(_ZN7cocos2d8CCObject6retainEv,best);G(_ZN7cocos2d6CCNode11setUserDataEPv,pl,best);}
  PLOG("start pos: %d in the level, %s\n",nsp,best?"started from one that is not disabled":"all disabled, from the beginning");RET(r);}HOOK_END
+#endif
 
-HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;u32 r=ORIG();
+static u32 init_ui;static int init_bars;
+HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;init_bars=0;u32 r=ORIG();init_ui=0;
  if(r&255){ui_=ui;lel_=M32(ui+0x1cc);anim_on=0;memset(rots,0,sizeof rots);hit_btn=anim_btn=0;memset(mode_tog,0,sizeof mode_tog);add_layer_arrows(ui);add_delete_tab(ui);add_preview_check(ui);add_overlay(lel_);
-  show_hit=pref(0,0);show_grid=pref(1,1);anim_pending=pref(2,0);}
+  show_hit=pref(0,0);show_grid=pref(1,1);anim_pending=pref(2,0);anim_tries=0;}
  RET(r);}HOOK_END
 static void merge_pages(void);static u32 fine_btn[4];
 static u32 bg_spr;static int lel_initing;
@@ -278,6 +301,13 @@ HOOK(_ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE){u32 arr=ARG(0);
  if(move_ui&&arr){static const char*const fr[4]={"edit_upBtn_001.png","edit_downBtn_001.png","edit_leftBtn_001.png","edit_rightBtn_001.png"};
   for(int i=0;i<4;i++){u32 it=G(_ZN8EditorUI15getSpriteButtonEPKcMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuEf,move_ui,(u32)fr[i],SEL(cb_step),0,0,f2u(0.9f));
    if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);fine_btn[i]=it;}}
+#ifndef PLUS_IOS
+ /* v1.4's second object tab (spikes and pits) leaves out the plank and the square_b pieces (objects 40 and 62 to 68),
+    which v1.3 had after the pits: put them back there, between pit_04 and pit_b_01 */
+ else if(init_ui&&arr&&init_bars++==1&&cnt(arr)==6){static const char*const fr[7]={"plank_01_001.png","square_b_01_001.png","square_b_02_001.png",
+   "square_b_03_001.png","square_b_04_001.png","square_b_05_001.png","square_b_06_001.png"};
+  for(int i=0;i<7;i++){u32 it=G(_ZN8EditorUI12getCreateBtnEPKci,init_ui,(u32)fr[i],4);if(it)G(_ZN7cocos2d7CCArray12insertObjectEPNS_8CCObjectEj,arr,it,5+i);}}
+#endif
  RET(ORIG());}HOOK_END
 /* Then (once v1.4 has added its own page of 45 and FREE rotate buttons) three pages instead of four:
    page 2 is the small moves and the 1/60 arrows, page 3 the flips, the 90, 45 and FREE rotates. The buttons are moved, not copied. */
@@ -285,6 +315,9 @@ static u32 page_menu(u32 pg){u32 ch=pg?G(_ZN7cocos2d6CCNode11getChildrenEv,pg):0
 static void move_item(u32 it,u32 menu,float x,float y){G(_ZN7cocos2d8CCObject6retainEv,it);G(_ZN7cocos2d6CCNode26removeFromParentAndCleanupEb,it,0);
  VCALL(menu,0xec,it);setpos(it,x,y);G(_ZN7cocos2d8CCObject7releaseEv,it);}
 static void merge_pages(void){if(!fine_btn[0])return;
+#ifdef PLUS_IOS
+ return;   /* iOS has no page of 45 and FREE rotate buttons, and its BoomScrollLayer is laid out differently */
+#endif
  u32 m3=G(_ZN7cocos2d6CCNode9getParentEv,fine_btn[0]),pg3=m3?G(_ZN7cocos2d6CCNode9getParentEv,m3):0,bs=pg3;
  while(bs&&!is_class(bs,"BoomScrollLayer"))bs=G(_ZN7cocos2d6CCNode9getParentEv,bs);
  int n=bs?(int)G(_ZN15BoomScrollLayer13getTotalPagesEv,bs):0;
@@ -329,13 +362,20 @@ HOOK(_ZN10GameObject13getSaveStringEv){u32 res=ARG(0),o=ARG(1);float*rp=0,now=0;
 static void line(float x0,float y0,float x1,float y1){PPt a=pt(x0,y0),b=pt(x1,y1);G(_ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_,(u32)&a,(u32)&b);}
 static void rgba(u32 r,u32 g,u32 b,u32 a){G(_ZN7cocos2d13ccDrawColor4BEhhhh,r,g,b,a);}
 typedef struct{float x0,x1,y0,y1;}View;
-static void hit_one(u32 o,void*x){View*v=x;float ox=px(o),oy=py(o);if(ox<v->x0-200||ox>v->x1+200||oy<v->y0-200||oy>v->y1+200)return;
+static void hit_one(u32 o,void*x){View*v=x;float ox=px(o),oy=py(o);DBG_N(dbg_objs);if(ox<v->x0-200||ox>v->x1+200||oy<v->y0-200||oy>v->y1+200)return;
  if(!on_layer(o))return;
  u32 t=G(_ZNK10GameObject7getTypeEv,o);if(t==7)return;            /* decoration */
+ DBG_N(dbg_hits);
  if(t==2)rgba(255,40,40,255);else if(t==0)rgba(60,120,255,255);else rgba(40,255,60,255);
  float rad=u2f(G(_ZNK10GameObject9getRadiusEv,o));
  if(rad>0){PPt c=pt(ox,oy);G(_ZN7cocos2d12ccDrawCircleERKNS_7CCPointEffjb,(u32)&c,f2u(rad),0,32,0);return;}
- PRect r;memset(&r,0,sizeof r);G(_ZN10GameObject13getObjectRectEv,(u32)&r,o);if(r.s.x<=0&&r.s.y<=0)return;
+ PRect r;memset(&r,0,sizeof r);G(_ZN10GameObject13getObjectRectEv,(u32)&r,o);
+#ifdef PLUS_DEBUG
+ if(dbg_frames%120==1)DBG("  rect key %u type %u at %d,%d: %d,%d size %d x %d (fields %08x %08x, w %d h %d)\n",obj_key(o),t,(int)ox,(int)oy,(int)r.o.x,(int)r.o.y,(int)r.s.x,(int)r.s.y,M32(o+0x2bc),M32(o+0x2c0),(int)F32(o+0x2bc),(int)F32(o+0x2c0));
+#endif
+ if(r.s.x<=0&&r.s.y<=0)return;
+ /* an object placed in this session may still have its box where it was made (iOS: the level's corner): centre it on the object */
+ {float cx=r.o.x+r.s.x/2,cy=r.o.y+r.s.y/2;if(cx-ox>30||ox-cx>30||cy-oy>30||oy-cy>30){r.o.x=ox-r.s.x/2;r.o.y=oy-r.s.y/2;}}
  PPt a=pt(r.o.x,r.o.y),b=pt(r.o.x+r.s.x,r.o.y+r.s.y);G(_ZN7cocos2d10ccDrawRectENS_7CCPointES0_,(u32)&a,(u32)&b);}
 /* ship and UFO: 10 blocks, ball: 8, from a floor of max(floor((y-150 or -120)/30)*30, 90), as PlayLayer::switchToFlyMode/RollMode */
 typedef struct{float x,y;int kind,on;}Portal;
@@ -354,8 +394,15 @@ static View view_of(u32 node){PPt w=winsize(),a=to_node(node,0,0),b=to_node(node
 /* the grid layer draws under the objects: six cells under the ground */
 /* Show Grid off: the game draws its grid lines black and the start and ground lines white; only the black ones are left out */
 static int grid_skip,grid_black;
+#ifdef PLUS_IOS
+/* iOS: ccDrawColor4B can't be hooked (it starts by loading a constant relative to itself, which Substrate's moved copy
+   gets wrong); the colour it set is read back instead */
+int plus_color_is_black(void);
+HOOK(_ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_){if(grid_skip&&plus_color_is_black())RET(0);RET(ORIG());}HOOK_END
+#else
 HOOK(_ZN7cocos2d13ccDrawColor4BEhhhh){if(grid_skip)grid_black=!(ARG(0)&255)&&!(ARG(1)&255)&&!(ARG(2)&255);RET(ORIG());}HOOK_END
 HOOK(_ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_){if(grid_skip&&grid_black)RET(0);RET(ORIG());}HOOK_END
+#endif
 HOOK(_ZN13DrawGridLayer4drawEv){u32 self=ARG(0);grid_skip=lel_&&!show_grid;grid_black=0;u32 r=ORIG();grid_skip=0;if(!lel_||!show_grid)RET(r);View v=view_of(self);
  GL_LINE_WIDTH(1.f);rgba(0,0,0,90);float gx0=floorf(v.x0/30)*30;if(gx0<0)gx0=0;
  for(float x=gx0;x<=v.x1;x+=30)line(x,90-180,x,90);for(int k=1;k<=6;k++)line(gx0,90-30.f*k,v.x1,90-30.f*k);
@@ -368,6 +415,8 @@ static void preview_check_update(void);
 static void sp_popup_update(void);
 /* Show Ground: v1.4 keeps the setting as bit 4 of the level layer's tag and adds a ground layer (tag 0x6764) that it never shows.
    Ours: copies of the game's ground, side by side under the view, wherever it is scrolled or zoomed to. */
+static int pv_on(u32 gl){return own_checks?own_pv:(G(_ZN7cocos2d6CCNode6getTagEv,gl)&2)!=0;}
+static int gr_on(u32 gl){return own_checks?own_gr:(G(_ZN7cocos2d6CCNode6getTagEv,gl)&4)!=0;}
 #define GROUND_TAG 0x6764
 #define NGROUND 8
 static u32 grounds[NGROUND];static int nground;static u8 ground_col0[3]={255,255,255};
@@ -378,10 +427,11 @@ static u32 make_ground(u32 gl){u32 g=G(_ZN13GJGroundLayer6createEv);if(!g)return
  if(ln)G(_ZN7cocos2d8CCSprite12setBlendFuncENS_12_ccBlendFuncE,ln,0x302,0x303);
  if(sp){const u8*c=(const u8*)(uintptr_t)G(_ZN7cocos2d8CCSprite8getColorEv,sp);if(c)memcpy(ground_col0,c,3);}   /* normal blending: its own (additive) would stay set for the grid lines after it, making the black ones vanish */
  VCALL(gl,0xf0,g,-2);return g;}
-static void ground_update(void){static u32 for_lel;if(for_lel!=lel_){for_lel=lel_;nground=0;memset(grounds,0,sizeof grounds);}   /* a new editor: the old copies went with it */
+static void ground_update(void){
+ static u32 for_lel;if(for_lel!=lel_){for_lel=lel_;nground=0;memset(grounds,0,sizeof grounds);}   /* a new editor: the old copies went with it */
  u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
  u32 v14g=G(_ZN7cocos2d6CCNode13getChildByTagEi,gl,GROUND_TAG);if(v14g)G(_ZN7cocos2d6CCNode10setVisibleEb,v14g,0);
- int on=(G(_ZN7cocos2d6CCNode6getTagEv,gl)&4)!=0,need=0;float x=0,w=winsize().x;
+ int on=gr_on(gl),need=0;float x=0,w=winsize().x;
  if(on){View v=view_of(gl);float gw=0;
   if(!grounds[0]){grounds[0]=make_ground(gl);nground=grounds[0]?1:0;}
   if(grounds[0])gw=u2f(G(_ZNK13GJGroundLayer14getGroundWidthEv,grounds[0]));
@@ -390,25 +440,36 @@ static void ground_update(void){static u32 for_lel;if(for_lel!=lel_){for_lel=lel
  for(int i=0;i<nground;i++){int vis=i<need;G(_ZN7cocos2d6CCNode10setVisibleEb,grounds[i],vis);if(vis)setpos(grounds[i],x+i*w,0);}}
 /* Preview Mode (bit 2 of the level layer's tag, v1.4's checkbox): the background and the ground in the level's colors,
    the start colors changed by the BG (29) and G (30) color triggers left of the middle of the view, as when playing */
+#ifdef PLUS_IOS
+#define COL3(f,o) ({u8 _c[4]={0,0,0,0};CALLF(SYM(f),(u32)(uintptr_t)_c,(o));(u32)_c[0]|(u32)_c[1]<<8|(u32)_c[2]<<16;})   /* iOS: a 3-byte struct comes back through a pointer */
+#else
+#define COL3(f,o) G(f,(o))
+#endif
 typedef struct{float cx,bx,gx;u32 bg,g;}Tint;
 static void tint_one(u32 o,void*x){Tint*t=x;u32 k=obj_key(o);if(k!=29&&k!=30)return;float ox=px(o);if(ox>t->cx)return;
- if(k==29&&ox>=t->bx){t->bx=ox;t->bg=G(_ZNK10GameObject12getTintColorEv,o);}else if(k==30&&ox>=t->gx){t->gx=ox;t->g=G(_ZNK10GameObject12getTintColorEv,o);}}
+ if(k==29&&ox>=t->bx){t->bx=ox;t->bg=COL3(_ZNK10GameObject12getTintColorEv,o);}else if(k==30&&ox>=t->gx){t->gx=ox;t->g=COL3(_ZNK10GameObject12getTintColorEv,o);}}
 static void set_rgb(u32 spr,u32 c){u8 b[4]={c&255,(c>>8)&255,(c>>16)&255,0};G(_ZN7cocos2d8CCSprite8setColorERKNS_10_ccColor3BE,spr,(u32)b);}
-static void preview_update(void){static int was;u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
- int on=(G(_ZN7cocos2d6CCNode6getTagEv,gl)&2)!=0;if(!on&&!was)return;
+static void preview_update(void){
+ static int was;u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
+ int on=pv_on(gl);if(!on&&!was)return;
  u32 bg=0xffffff,gc=ground_col0[0]|ground_col0[1]<<8|ground_col0[2]<<16;
  if(on){u32 ls=G(_ZNK16LevelEditorLayer16getLevelSettingsEv,lel_);View v=view_of(gl);
-  Tint t={(v.x0+v.x1)/2,-1e9f,-1e9f,ls?G(_ZNK19LevelSettingsObject15getStartBGColorEv,ls):0xffffff,ls?G(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc};
+  Tint t={(v.x0+v.x1)/2,-1e9f,-1e9f,ls?COL3(_ZNK19LevelSettingsObject15getStartBGColorEv,ls):0xffffff,ls?COL3(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc};
   each_object(lel_,tint_one,&t);bg=t.bg;gc=t.g;}
  was=on;if(bg_spr&&is_class(bg_spr,"CCSprite"))set_rgb(bg_spr,bg);
  for(int i=0;i<nground;i++){u32 sp=G(_ZNK13GJGroundLayer15getGroundSpriteEv,grounds[i]);if(sp)set_rgb(sp,gc);}}
-CB(ovl_draw){if(!lel_)return;ground_update();preview_update();if(anim_pending){anim_pending=0;anim_set(1);}preview_check_update();sp_popup_update();View v=view_of(SELF);
+CB(ovl_draw){if(!lel_)return;
+#ifdef PLUS_DEBUG
+ if(dbg_frames++%120==0){View w=view_of(SELF);DBG("overlay frame %d: view %d..%d x %d..%d, hitboxes %d, last %d drawn of %d\n",dbg_frames,(int)w.x0,(int)w.x1,(int)w.y0,(int)w.y1,show_hit,dbg_hits,dbg_objs);}
+ dbg_hits=dbg_objs=0;
+#endif
+ ground_update();preview_update();if(anim_pending){anim_set(1);if(anim_n||++anim_tries>120)anim_pending=0;}   /* until the level's objects are there (iOS: some frames after the first) */preview_check_update();sp_popup_update();View v=view_of(SELF);
  draw_portals(&v);
  if(show_hit){GL_LINE_WIDTH(1.5f);each_object(lel_,hit_one,&v);}
  rgba(255,255,255,255);GL_LINE_WIDTH(1.f);}CB_END
 static void add_overlay(u32 lel){u32 g=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel),n=G(_ZN7cocos2d6CCNode6createEv);if(!g||!n)return;
  u32 vt=M32(n)-8;for(int i=0;i<2+NODE_VT_WORDS;i++)ovl_vt[i]=M32(vt+4*i);ovl_vt[2+0x10c/4]=SEL(ovl_draw);
- M32(n)=(u32)(uintptr_t)&ovl_vt[2];VCALL(g,0xf0,n,0x7fff);}
+ M32(n)=(u32)(uintptr_t)&ovl_vt[2];VCALL(g,0xf0,n,0x7fff);DBG("overlay %08x added to %08x (vtable %08x, draw %08x)\n",n,g,vt,M32(vt+8+0x10c));}
 
 /* Wave 4 songs: ids 57-66 after AlterFive's 0-56, five new artists 37-41 after its 0-35 (36 is its empty entry).
    The desktop build hooks the game's LevelTools functions, which AlterFive's extension answers (ORIG is the extension's);
@@ -447,7 +508,7 @@ HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(url)HOOK_END
 void plus_song_limits(u32 base){static const struct{u32 off;u8 op,from,to;}p[4]={{0x145820,0x29,0x38,0x42},{0x145824,0x21,0x38,0x42},{0x14586c,0x28,0x38,0x42},{0x166df6,0x2d,0x39,0x43}};
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||b[0]!=p[i].from){PLOG("song limit %d not as expected (%02x%02x): songs 58-67 off\n",i,b[1],b[0]);return;}}
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,p[i].to);}}
-#else
+#elif !defined(PLUS_IOS)   /* iOS: the songs are AlterFiveSongs.dylib's */
 HOOK(_ZN10LevelTools13getAudioTitleEi)SONG4_BODY(title)HOOK_END
 HOOK(_ZN10LevelTools16getAudioFileNameEi)SONG4_BODY(file)HOOK_END
 HOOK(_ZN10LevelTools11urlForAudioEi)SONG4_BODY(url)HOOK_END
