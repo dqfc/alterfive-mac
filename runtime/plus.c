@@ -286,8 +286,21 @@ HOOK(_ZN9PlayLayer22createObjectsFromSetupESs){u32 pl=ARG(0);unsigned char f0=M8
 
 static u32 init_ui;static int init_bars;static u32 extra_btn[7];
 static const char*const extra_fr[7]={"plank_01_001.png","square_b_01_001.png","square_b_02_001.png","square_b_03_001.png","square_b_04_001.png","square_b_05_001.png","square_b_06_001.png"};
+#ifdef PLUS_IOS
+static void ios_more_move_buttons(u32 ui,u32 arr);static void ios_editor_ready(u32 ui);   /* ios-port/plus/af14.c */
+#endif
 HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;init_bars=0;memset(extra_btn,0,sizeof extra_btn);u32 r=ORIG();init_ui=0;
+#ifndef PLUS_IOS
+ /* getCreateBtn also appended the 7 extra buttons to the editor's create-button list (+0x1c4) in the middle,
+    after the block tab. v1.4's highlight matches buttons by their place in that list, so move them to its end. */
+ {u32 all=M32(ui+0x1c4);if(all)for(int i=0;i<7;i++)if(extra_btn[i]){u32 ix=G(_ZN7cocos2d7CCArray13indexOfObjectEPNS_8CCObjectE,all,extra_btn[i]);
+   if(ix!=0xffffffffu){G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,all,extra_btn[i]);G(_ZN7cocos2d7CCArray19removeObjectAtIndexEjb,all,ix,1);}}}
+#endif
  if(r&255){ui_=ui;lel_=M32(ui+0x1cc);anim_on=0;memset(rots,0,sizeof rots);hit_btn=anim_btn=0;memset(mode_tog,0,sizeof mode_tog);add_layer_arrows(ui);add_delete_tab(ui);add_preview_check(ui);add_overlay(lel_);
+#ifdef PLUS_IOS
+  ios_editor_ready(ui);
+#endif
+ 
   show_hit=pref(0,0);show_grid=pref(1,1);anim_pending=pref(2,0);anim_tries=0;}
  RET(r);}HOOK_END
 static void merge_pages(void);static u32 fine_btn[4];
@@ -301,7 +314,11 @@ HOOK(_ZN8EditorUI14createMoveMenuEv){move_ui=ARG(0);u32 r=ORIG();move_ui=0;RET(r
 HOOK(_ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE){u32 arr=ARG(0);
  if(move_ui&&arr){static const char*const fr[4]={"edit_upBtn_001.png","edit_downBtn_001.png","edit_leftBtn_001.png","edit_rightBtn_001.png"};
   for(int i=0;i<4;i++){u32 it=G(_ZN8EditorUI15getSpriteButtonEPKcMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuEf,move_ui,(u32)fr[i],SEL(cb_step),0,0,f2u(0.9f));
-   if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);fine_btn[i]=it;}}
+   if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);fine_btn[i]=it;}
+#ifdef PLUS_IOS
+  ios_more_move_buttons(move_ui,arr);   /* ios-port/plus/af14.c: half and quarter moves, 45 and Free rotate */
+#endif
+  }
 #ifndef PLUS_IOS
  /* v1.4's object tabs leave out the plank and the square_b pieces (objects 40 and 62 to 68): they go at the end of the first (block) tab */
  else if(init_ui&&arr&&init_bars++==0&&cnt(arr)==35){
