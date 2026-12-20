@@ -284,8 +284,9 @@ HOOK(_ZN9PlayLayer22createObjectsFromSetupESs){u32 pl=ARG(0);unsigned char f0=M8
  PLOG("start pos: %d in the level, %s\n",nsp,best?"started from one that is not disabled":"all disabled, from the beginning");RET(r);}HOOK_END
 #endif
 
-static u32 init_ui;static int init_bars;
-HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;init_bars=0;u32 r=ORIG();init_ui=0;
+static u32 init_ui;static int init_bars;static u32 extra_btn[7];
+static const char*const extra_fr[7]={"plank_01_001.png","square_b_01_001.png","square_b_02_001.png","square_b_03_001.png","square_b_04_001.png","square_b_05_001.png","square_b_06_001.png"};
+HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;init_bars=0;memset(extra_btn,0,sizeof extra_btn);u32 r=ORIG();init_ui=0;
  if(r&255){ui_=ui;lel_=M32(ui+0x1cc);anim_on=0;memset(rots,0,sizeof rots);hit_btn=anim_btn=0;memset(mode_tog,0,sizeof mode_tog);add_layer_arrows(ui);add_delete_tab(ui);add_preview_check(ui);add_overlay(lel_);
   show_hit=pref(0,0);show_grid=pref(1,1);anim_pending=pref(2,0);anim_tries=0;}
  RET(r);}HOOK_END
@@ -302,13 +303,51 @@ HOOK(_ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE){u32 arr=ARG(0);
   for(int i=0;i<4;i++){u32 it=G(_ZN8EditorUI15getSpriteButtonEPKcMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuEf,move_ui,(u32)fr[i],SEL(cb_step),0,0,f2u(0.9f));
    if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);fine_btn[i]=it;}}
 #ifndef PLUS_IOS
- /* v1.4's second object tab (spikes and pits) leaves out the plank and the square_b pieces (objects 40 and 62 to 68),
-    which v1.3 had after the pits: put them back there, between pit_04 and pit_b_01 */
- else if(init_ui&&arr&&init_bars++==1&&cnt(arr)==6){static const char*const fr[7]={"plank_01_001.png","square_b_01_001.png","square_b_02_001.png",
-   "square_b_03_001.png","square_b_04_001.png","square_b_05_001.png","square_b_06_001.png"};
-  for(int i=0;i<7;i++){u32 it=G(_ZN8EditorUI12getCreateBtnEPKci,init_ui,(u32)fr[i],4);if(it)G(_ZN7cocos2d7CCArray12insertObjectEPNS_8CCObjectEj,arr,it,5+i);}}
+ /* v1.4's object tabs leave out the plank and the square_b pieces (objects 40 and 62 to 68): they go at the end of the first (block) tab */
+ else if(init_ui&&arr&&init_bars++==0&&cnt(arr)==35){
+  for(int i=0;i<7;i++){u32 it=G(_ZN8EditorUI12getCreateBtnEPKci,init_ui,(u32)extra_fr[i],4);if(it){G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);extra_btn[i]=it;}}}
 #endif
  RET(ORIG());}HOOK_END
+#ifndef PLUS_IOS
+/* v1.4's own updateCreateMenu only lights up the 121 buttons it made: the seven above are lit (disabled, as the game shows the
+   chosen object) when they hold the chosen object, and put back otherwise, after every click on an object button */
+HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG();
+ const char*sel=(const char*)(uintptr_t)M32(ui+0x1c0);   /* the chosen object's frame (std::string), "" when none */
+ for(int i=0;i<7;i++)if(extra_btn[i]){if(sel&&!strcmp(sel,extra_fr[i]))G(_ZN8EditorUI13disableButtonEP21CCMenuItemSpriteExtra,ui,extra_btn[i]);
+  else G(_ZN8EditorUI12enableButtonEP21CCMenuItemSpriteExtra,ui,extra_btn[i]);}
+ RET(r);}HOOK_END
+#endif
+/* How to Play's first page shows which build this is instead (runtime/version.h, written by version.sh: the alterfive-all commit) */
+#if defined(__has_include)
+#if __has_include("version.h")
+#include "version.h"
+#endif
+#endif
+#ifndef AF_VERSION
+#define AF_VERSION "unknown"
+#endif
+#ifdef PLUS_IOS
+#define TUT_BOX 0x1c8   /* the page's picture box: one field earlier in AlterFive's iOS version */
+#else
+#define TUT_BOX 0x1cc
+#endif
+static void version_page(u32 self,u32 pg){u32 box=M32(self+TUT_BOX);
+#ifdef PLUS_IOS
+ for(int i=0;i<3;i++){u32 c=G(_ZN7cocos2d6CCNode13getChildByTagEi,self,0x7e570+i);if(c)G(_ZN7cocos2d6CCNode11removeChildEPS0_b,self,c,1);}   /* no removeChildByTag found there */
+#else
+ for(int i=0;i<3;i++)G(_ZN7cocos2d6CCNode16removeChildByTagEib,self,0x7e570+i,1);   /* last time's, when the page changes */
+#endif
+ if(pg!=1)return;
+ /* the page's own picture sits behind the panel (this menu shows nothing in v1.4): hidden, and the text goes on the layer, over the panel */
+ u32 ch=box?G(_ZN7cocos2d6CCNode11getChildrenEv,box):0;for(u32 i=0;i<cnt(ch);i++)G(_ZN7cocos2d6CCNode10setVisibleEb,at(ch,i),0);
+ PPt w=winsize(),o=pt(0,0);static const char*const t[3]={"AlterFive GDPS v1.4 Plus","Version",AF_VERSION};static const float y[3]={45,0,-35},k[3]={.55f,.8f,.7f};
+ for(int i=0;i<3;i++){u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t[i],(u32)(i==2?"goldFont.fnt":"bigFont.fnt"),0,1,(u32)&o);
+  if(!l)continue;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k[i]));setpos(l,w.x/2,w.y/2+y[i]);G(_ZN7cocos2d6CCNode6setTagEi,l,0x7e570+i);VCALL(self,0xf0,l,100);}}
+#ifdef PLUS_DESKTOP
+void plus_version_page(u32 self,u32 pg){version_page(self,pg);}   /* main.c already replaces loadPage on desktop */
+#elif !defined(PLUS_IOS)   /* iOS: v14.c's own loadPage hook calls version_page */
+HOOK(_ZN13TutorialLayer8loadPageEi){u32 self=ARG(0),pg=ARG(1);u32 r=ORIG();version_page(self,pg);RET(r);}HOOK_END
+#endif
 /* Then (once v1.4 has added its own page of 45 and FREE rotate buttons) three pages instead of four:
    page 2 is the small moves and the 1/60 arrows, page 3 the flips, the 90, 45 and FREE rotates. The buttons are moved, not copied. */
 static u32 page_menu(u32 pg){u32 ch=pg?G(_ZN7cocos2d6CCNode11getChildrenEv,pg):0;for(u32 i=0;i<cnt(ch);i++)if(is_class(at(ch,i),"CCMenu"))return at(ch,i);return 0;}

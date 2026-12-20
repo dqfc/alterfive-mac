@@ -309,7 +309,8 @@ void o__ZN12OptionsLayer11customSetupEv(CPU*c){u32 self=R(0);in_setup=1;memset(o
 static u32 child_of(u32 node,u32 vt);
 /* the Options button: what "Rate" did for the Supporter achievement, then the "How to play" window with the checkboxes in it.
    TutorialLayer: +0x1c8 contents, +0x1b0 its button menu, +0x1d4 the Next button. OptionsLayer +0x1f8: where checkbox labels go */
-O(_ZN13TutorialLayer8loadPageEi){if(!in_options)f_50168100(c);}
+void plus_version_page(u32 self,u32 pg);
+O(_ZN13TutorialLayer8loadPageEi){if(!in_options){u32 s=A(0),p=A(1);f_50168100(c);plus_version_page(s,p);}}   /* How to Play's first page: the build's version */
 static void options_window(u32 self){u32 gm=guest(G__ZN11GameManager11sharedStateEv,0);
  in_options=1;u32 w=guest(G__ZN13TutorialLayer6createEv,0);in_options=0;if(!w)return;
  u32 box=M32(w+0x1c8),menu=M32(w+0x1b0),ch=guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,box);
