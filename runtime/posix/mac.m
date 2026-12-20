@@ -15,7 +15,7 @@ int plat_w=1280,plat_h=720;static NSWindow*win;static NSOpenGLContext*ctx;static
 #define POST(m,w,l) PostMessageW(0,m,(WPARAM)(w),(LPARAM)(l))
 /* ---- keys */
 static const char codes[]="asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.";   /* US positions, for layouts without Latin letters */
-static int vkey(NSEvent*e){int k=[e keyCode];switch(k){case 49:return VK_SPACE;case 53:return VK_ESCAPE;case 51:return VK_BACK;case 117:return VK_DELETE;case 36:case 76:return VK_RETURN;case 123:return VK_LEFT;case 124:return VK_RIGHT;case 125:return VK_DOWN;case 126:return VK_UP;case 103:return VK_F11;}
+static int vkey(NSEvent*e){int k=[e keyCode];switch(k){case 49:return VK_SPACE;case 48:return VK_TAB;case 53:return VK_ESCAPE;case 51:return VK_BACK;case 117:return VK_DELETE;case 36:case 76:return VK_RETURN;case 123:return VK_LEFT;case 124:return VK_RIGHT;case 125:return VK_DOWN;case 126:return VK_UP;case 103:return VK_F11;}
  NSString*s=[e charactersIgnoringModifiers];unichar c=[s length]?[s characterAtIndex:0]:0;if((!c||c>126)&&k<(int)sizeof codes-1)c=codes[k];
  if(k>=18&&k<=29&&k!=24&&k!=27)c=codes[k];   /* the number row, also with Shift and on layouts that need Shift for digits */
  if(c>='a'&&c<='z')return c-32;if((c>='A'&&c<='Z')||(c>='0'&&c<='9'))return c;if(c==';'||c==':')return VK_OEM_1;return 0;}

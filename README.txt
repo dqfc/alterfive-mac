@@ -12,6 +12,7 @@ Controls: mouse click / Space / Up / W / ; / 6 / 7 = jump    Esc = back or pause
           Each jump key clicks on its own, also while others are held: press two together for a fast double click
           Space also starts the level from its page and replays it from the complete screen
           Space also resumes from the in-level pause menu; leaving a level asks you to confirm (see Confirm Exit)
+          Tab opens the Options window from anywhere (a level is paused first); Tab again closes it
           R = restart the level    Ctrl+P on the main menu = birds
           Mouse wheel = scroll lists
           Practice mode: Z = place a checkpoint    X = delete the last one

@@ -330,8 +330,9 @@ static u32 child_of(u32 node,u32 vt);
    TutorialLayer: +0x1c8 contents, +0x1b0 its button menu, +0x1d4 the Next button. OptionsLayer +0x1f8: where checkbox labels go */
 void plus_version_page(u32 self,u32 pg);
 O(_ZN13TutorialLayer8loadPageEi){if(!in_options){u32 s=A(0),p=A(1);f_50168100(c);plus_version_page(s,p);}}   /* How to Play's first page: the build's version */
+static u32 opt_win;   /* the last Options window opened, for Tab to close it again */
 static void options_window(u32 self){u32 gm=guest(G__ZN11GameManager11sharedStateEv,0);
- in_options=1;u32 w=guest(G__ZN13TutorialLayer6createEv,0);in_options=0;if(!w)return;
+ in_options=1;u32 w=guest(G__ZN13TutorialLayer6createEv,0);in_options=0;if(!w)return;opt_win=w;
  u32 box=M32(w+0x1c8),menu=M32(w+0x1b0),ch=guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,box);
  for(u32 i=guest(G__ZN7cocos2d7CCArray5countEv,1,ch);i-->0;){u32 o=guest(G__ZN7cocos2d7CCArray13objectAtIndexEj,2,ch,i);if(M32(o)==G__ZTVN7cocos2d13CCLabelBMFontE+8)guest(G__ZN7cocos2d13CCLabelBMFont9setStringEPKc,2,o,(u32)"Options");}
  opt_next=M32(w+0x1d4);opt_page=0;opt_n[0]=opt_n[1]=0;opt_fill=0;in_options=2;
@@ -366,7 +367,15 @@ O(_ZN12OptionsLayer6onRateEv){u32 self=A(0),gm=guest(G__ZN11GameManager11sharedS
  guest(G__ZN11GameManager14setDidRateGameEb,2,gm,1);guest(G__ZN11GameManager23reportAchievementWithIDEPKcib,4,gm,(u32)"geometry.ach.rate",100,0);options_window(self);}
 /* v1.4's own options window, which the pause menu's gear opens: the port's window instead. Its checkboxes belong to an
    OptionsLayer, so one is made (never shown) and kept. */
-void o_v14_options(CPU*c){static u32 ol;if(!ol){ol=guest(G__ZN12OptionsLayer6createEv,0);if(!ol)return;guest(G__ZN7cocos2d8CCObject6retainEv,1,ol);}options_window(ol);}
+static void v14_options(void){static u32 ol;if(!ol){ol=guest(G__ZN12OptionsLayer6createEv,0);if(!ol)return;guest(G__ZN7cocos2d8CCObject6retainEv,1,ol);}options_window(ol);}
+void o_v14_options(CPU*c){v14_options();}
+static void key(int k);
+/* Tab: the same Options window, from anywhere. A level that is being played is paused first (as Esc does); Tab again closes the window. */
+static void tab_options(void){u32 sc=M32(director()+0x70),ch=sc?guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,sc):0;
+ u32 top=ch&&guest(G__ZN7cocos2d7CCArray5countEv,1,ch)?guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,ch):0;if(!top)return;
+ if(top==opt_win){key(4);return;}
+ if(M32(top)==G__ZTV9PlayLayer+8){if(M8(top+0x2bd)||M8(top+0x2bc))return;key(4);}   /* finished levels show their end screen: leave it */
+ v14_options();}
 void o__ZN12OptionsLayer10onGPSignInEv(CPU*c){want_import=1;}   /* handled between frames: the file dialog runs its own message loop */
 int import_pick(HWND,wchar_t*,int);const char*import_package(const wchar_t*);void import_apply(void);
 int export_pick(HWND,wchar_t*,int);const char*export_package(const wchar_t*);
@@ -656,7 +665,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready
 #ifdef AF_OWNER
   if(!kbd&&(w==VK_F6||w==VK_F7)){if(!(l&1<<30)){if(w==VK_F6)owner_complete();else owner_stars(HELD(VK_SHIFT)?100:10);}return 0;}
 #endif
-  if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
+  if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(w==VK_TAB){if(!(l&1<<30)&&!kbd)tab_options();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
  case WM_KEYUP:jump_up(w);cps_key_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
  case WM_SYSCHAR:if(strchr("qedQED\r",(int)w))return 0;break;case WM_SYSCOMMAND:if((w&0xfff0)==SC_KEYMENU&&!l)return 0;break;   /* releasing Alt must not open the window menu */
  case WM_CHAR:if(kbd){if(w==8)back();else if(w==13)type("\n");else if(w>=32&&w<127){char s[2]={(char)w,0};type(s);}}return 0;
