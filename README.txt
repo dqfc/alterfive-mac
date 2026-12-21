@@ -31,7 +31,9 @@ Settings: config.ini in the save folder (window size, fullscreen, fps_limit, vsy
 Discord:  your profile shows the level you are playing, its author and the time. Turn it off with enabled=0 under [discord]
           in config.ini. Needs the Discord desktop app.
 Updates:  Settings > How to play shows this build's version. "Check for updates" on that page asks GitHub
-          for a newer one; if there is one, your browser downloads the new DMG.
+          for a newer one; if there is one, the game downloads it, puts the new app in place of this one and
+          restarts. If it can't (the app is still in Downloads or on the disk image), your browser downloads
+          the new DMG instead.
 Saves:    ~/Library/Application Support/AlterFiveGDPS   (log.txt there explains any crash)
           In Finder: Go > Go to Folder, and paste that path
 
@@ -79,7 +81,8 @@ Editor: Portals: select one ship, UFO, ball or cube portal and tick "Preview" to
 Editor: Start Pos: its popup has a "Disable" checkbox. A disabled Start Pos is skipped when playing.
 Editor: the Edit tab has three pages. The second ends with four smaller arrows that move the selection 1/60 of a block;
   the third has the flips, the 90 and 45 degree rotations and FREE.
-Editor: the grid goes six blocks under the ground.
+Editor: the grid goes six blocks under the ground, and objects can be placed and moved down there.
+The game keeps running in the background (another window in front, minimized): music and levels don't pause.
 v1.4.1's own additions: Map Packs on the Create screen (the packs come from the server), and a slab tab in the
   editor's build menu.
 

@@ -59,6 +59,7 @@ void plus_fetch(const char*url,char*out,int max,volatile int*state){Fetch*f=call
  if(t)CloseHandle(t);
 #endif
  if(!t){LOG("update check: no thread");free(f);*state=3;}}
+void update_cleanup(void);void update_at_exit(void);int update_quit_now(void);   /* update.c */
 /* ---- assets */
 void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;char p[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);FILE*f=u8open(p,"rb");static int tr=-1;if(tr<0)tr=getenv("AF_TRACE")!=0;if(tr||(!f&&!strstr(name,".dat")))LOG("asset %s%s",name,f?"":" MISSING");if(!f)return 0;fseek(f,0,SEEK_END);u32 n=ftell(f);fseek(f,0,SEEK_SET);u8*d=malloc(n+1);fread(d,1,n,f);d[n]=0;fclose(f);if(size)*size=n;return d;}
 static int has_asset(const char*name){const char*b=strrchr(name,'/');b=b?b+1:name;if(!*b)return 0;char p[1400];wchar_t w[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1400);return GetFileAttributesW(w)!=INVALID_FILE_ATTRIBUTES;}
@@ -525,7 +526,7 @@ O(_ZN8EditorUI13zoomGameLayerEb){u32 ui=A(0),in=A(1)&255;Pt z=win_size();ed_zoom
 void f_50149190(CPU*);
 O(_ZN8EditorUI26constrainGameLayerPositionEv){u32 ui=A(0),g=GAME_LAYER(ui);float s=node_scale(g);if(s>=0.499f&&s<=1.001f){R(0)=ui;f_50149190(c);return;}
  float x,y;node_pos(g,&x,&y);u32 v=M32(director()+0x30);float l=u2f(guest(M32(M32(v)+0x48),1,v)),r=u2f(guest(M32(M32(v)+0x4c),1,v)),t=u2f(guest(M32(M32(v)+0x40),1,v)),b=u2f(M32(ui+0x154));
- set_pos(g,0,0);Pt p=to_world(g,60,60),q=to_world(g,30030,1320);float x1=l-p.x,x0=r-q.x,y1=b-p.y,y0=t-q.y,k;if(x0>x1)k=x0,x0=x1,x1=k;if(y0>y1)k=y0,y0=y1,y1=k;
+ set_pos(g,0,0);Pt p=to_world(g,60,-120),q=to_world(g,30030,1320);float x1=l-p.x,x0=r-q.x,y1=b-p.y,y0=t-q.y,k;if(x0>x1)k=x0,x0=x1,x1=k;if(y0>y1)k=y0,y0=y1,y1=k;
  if(x>x1)x=x1;if(x<x0)x=x0;if(y>y1)y=y1;if(y<y0)y=y0;set_pos(g,x,y);}
 /* ---- for plus.c, the editor additions (and the editor layers) */
 u32 plus_cb_addr(void(*f)(CPU*)){return cb_addr(f);}
@@ -697,7 +698,9 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready
  case WM_KEYUP:jump_up(w);cps_key_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
  case WM_SYSCHAR:if(strchr("qedQED\r",(int)w))return 0;break;case WM_SYSCOMMAND:if((w&0xfff0)==SC_KEYMENU&&!l)return 0;break;   /* releasing Alt must not open the window menu */
  case WM_CHAR:if(kbd){if(w==8)back();else if(w==13)type("\n");else if(w>=32&&w<127){char s[2]={(char)w,0};type(s);}}return 0;
- case WM_ACTIVATE:{int a=LOWORD(w)!=WA_INACTIVE;if(a!=active){active=a;if(!a){jump_clear();cps_keys_clear();guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);}else guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnResume,0);}break;}}
+ /* another window in front (Alt+Tab, a click elsewhere, minimized) keeps the game running, music and level included: only
+    the keys and buttons held are let go. The game's own pause for the background (nativeOnPause) is left for closing. */
+ case WM_ACTIVATE:{int a=LOWORD(w)!=WA_INACTIVE;if(a!=active){active=a;if(!a){jump_clear();cps_keys_clear();}}break;}}
  if(m==WM_SIZE){cw=LOWORD(l);ch_=HIWORD(l);if(!cw||!ch_)cw=ch_=1;return 0;}if(m==WM_CLOSE){quit=1;return 0;}if(m==WM_ERASEBKGND)return 1;return DefWindowProcW(h,m,w,l);}
 /* ---- scripted testing: AF_SCRIPT=file with "<frame> tap x y | down x y | up x y | shot name | key n | text s | wheel x y delta ctrl | jump 0/1 | vk code | quit" */
 static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[256];if(!init){init=1;char*p=getenv("AF_SCRIPT");if(p)f=fopen(p,"r");}static int rel=-1;static float rx,ry;if(rel==fr){touch(2,0,rx,ry);rel=-1;}
@@ -743,7 +746,7 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
  cw=plat_w;ch_=plat_h;
 #endif
  if(fs)toggle_fs();
- gl_init();audio_init();LOG("running static constructors");run_init();LOG("constructors done");
+ update_cleanup();gl_init();audio_init();LOG("running static constructors");run_init();LOG("constructors done");
  guest(G_JNI_OnLoad,2,(u32)&vm_,0);char*apk="/apk";guest(G_Java_org_cocos2dx_lib_Cocos2dxActivity_nativeSetPaths,3,(u32)&env_,1,(u32)apk);LOG("nativeInit %dx%d",W,H_);guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeInit,4,(u32)&env_,1,W,H_);LOG("started");ready=1;
  LARGE_INTEGER q,f;QueryPerformanceFrequency(&f);QueryPerformanceCounter(&q);double next=(double)q.QuadPart/f.QuadPart;int fr=0;double t0=next,work=0;
  while(!quit){MSG m;while(PeekMessageW(&m,0,0,0,PM_REMOVE)){
@@ -752,10 +755,9 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
 #else
   proc(0,m.message,m.wParam,m.lParam);
 #endif
-  }if(quit)break;presence();
-  if(!active&&MINIMIZED()){Sleep(30);continue;}
+  }if(quit||update_quit_now())break;presence();
   script(fr);if(want_import){want_import=0;do_import();}if(want_export){want_export=0;do_export();}gmd_step();wheel_step();LARGE_INTEGER a,z;QueryPerformanceCounter(&a);guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender,1,(u32)&env_);QueryPerformanceCounter(&z);work+=(double)(z.QuadPart-a.QuadPart)/f.QuadPart;present();fr++;frame_no++;
   {static int n;n++;QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t-t0>=10){LOG("%.1f fps, %.2f ms/frame in game code",n/(t-t0),work/n*1000);t0=t;work=0;n=0;}}
   double iv=active||interval>1.0/60?interval:1.0/60;   /* in the background 60 is plenty */
   if(iv>0){next+=iv;for(;;){QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t>next+0.1)next=t;if(t>=next-0.0005)break;Sleep(next-t>0.002?1:0);}}}
- LOG("closing");if(active)guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);LOG("bye");TerminateProcess(GetCurrentProcess(),0);}
+ LOG("closing");guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);update_at_exit();LOG("bye");TerminateProcess(GetCurrentProcess(),0);}

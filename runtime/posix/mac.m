@@ -55,6 +55,7 @@ void*plat_proc(const char*n){static void*h;static const char*ext;if(!h){h=dlopen
  char b[80];if(strstr(n,"Framebuffer")||strstr(n,"Renderbuffer")||!strcmp(n,"glGenerateMipmap"))if(!strstr(ext,"GL_ARB_framebuffer_object")){snprintf(b,sizeof b,"%sEXT",n);void*f=dlsym(h,b);if(f)return f;}return dlsym(h,n);}
 int plat_screen_h(void){__block int h=0;on_main(^{NSScreen*s=[win screen]?[win screen]:[NSScreen mainScreen];h=(int)([s frame].size.height*[s backingScaleFactor]);});return h>1440?1440:h;}
 int plat_minimized(void){return mini;}
+const char*plat_bundle(void){static char b[1024];if(!b[0])snprintf(b,sizeof b,"%s",[[[NSBundle mainBundle]bundlePath]fileSystemRepresentation]);return b;}
 void plat_fullscreen(void){dispatch_async(dispatch_get_main_queue(),^{[win toggleFullScreen:nil];});}
 void plat_url(const char*u){NSString*s=[[NSString alloc]initWithUTF8String:u];dispatch_async(dispatch_get_main_queue(),^{NSURL*l=s?[NSURL URLWithString:s]:nil;BOOL ok=l&&[[NSWorkspace sharedWorkspace]openURL:l];logf_("  browser: %s",ok?"ok":"failed");[s release];});}
 int plat_fetch(const char*u,char*out,int n){int ok=0;out[0]=0;NSAutoreleasePool*p=[NSAutoreleasePool new];NSURL*l=[NSURL URLWithString:[NSString stringWithUTF8String:u]];

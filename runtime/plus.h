@@ -89,4 +89,11 @@ typedef struct{u32 h[6];PPt o;PPt s;}PRect;
    desktop, android-plus/loader.c on Android). *state becomes 2 with the body in out (ended by a 0), or 3 if it failed. */
 void plus_fetch(const char*url,char*out,int max,volatile int*state);
 const char*plus_app_id(void);   /* Android: the app's ID */
+/* Installing an update (update.c on desktop, android-plus/loader.c on Android): downloads url on a thread of its own, *pct the
+   percentage so far (-1 while the size is unknown, -2 once it is being unpacked). *state becomes 2 once it is ready (desktop: unpacked, it goes in when the
+   game closes; Android: the system's installer is open with it) or 3 if it failed. plus_update_poll is called every frame
+   while *state is 1 (Android checks the download there); plus_update_restart closes the game and starts the new version. */
+void plus_update_get(const char*url,volatile int*state,volatile int*pct);
+void plus_update_poll(void);
+void plus_update_restart(void);
 #endif

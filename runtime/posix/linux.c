@@ -18,3 +18,4 @@ int plat_mp3(void*x,const unsigned char*d,const uint32_t*fr,int n,uint32_t end,s
 int plat_audio(void(*m)(short*),int n,int r){return 0;}
 int main(int c,char**v){char d[4097];lo_init();if(!realpath(getenv("AF_DATA")?getenv("AF_DATA"):"dist",d))return 1;SDL_Init(SDL_INIT_VIDEO);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);w=SDL_CreateWindow("AlterFive GDPS",0,0,1280,720,SDL_WINDOW_OPENGL);gc=SDL_GL_CreateContext(w);if(!gc){puts(SDL_GetError());return 1;}SDL_GL_MakeCurrent(w,0);
  game_start(d,getenv("AF_SAVE"));SDL_Event e;for(;;){if(SDL_WaitEvent(&e)&&e.type==SDL_QUIT)PostMessageW(0,WM_CLOSE,0,0);}}
+const char*plat_bundle(void){return 0;}   /* no app folder: updates open in the browser */

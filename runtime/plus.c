@@ -363,11 +363,18 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
 #else
 #define TUT_BOX 0x1cc
 #endif
+#ifdef PLUS_IOS
+#define PLUS_TITLE "AlterFive GDPS v1.4 Plus"     /* the iOS tweak goes on AlterFive's iOS v1.4 */
+#else
+#define PLUS_TITLE "AlterFive GDPS v1.4.1 Plus"
+#endif
 #ifndef PLUS_IOS
 /* ---- Check for updates: a button left of Next on that page. latest.txt in the public dqfc/alterfive-mac repository holds the
    version of the builds in its latest release, as AF_VERSION spells it ("bf1e17e2 2026-12-21"; windows-port/publish.sh writes
-   it). A different one that is not older than this build is an update: its file for this platform is opened in the browser,
-   which downloads it. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's button menu. */
+   it). A different one that is not older than this build is an update: its file for this platform is downloaded and put in
+   by the game itself (plus_update_get: desktop unpacks it and restarts, Android opens the system's installer with it), with
+   the browser as the way out when that fails. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's
+   button menu. */
 #define UPD_LIST "https://raw.githubusercontent.com/dqfc/alterfive-mac/main/latest.txt"
 #define UPD_DL "https://github.com/dqfc/alterfive-mac/releases/latest/download/"
 #if defined(PLUS_ANDROID)   /* one APK per app ID: publish.sh uploads both */
@@ -384,6 +391,8 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
 static volatile int upd_state;   /* 0 not asked, 1 asking, 2 answer in upd_buf, 3 no answer */
 static char upd_buf[256];
 static char upd_msg[160];
+static volatile int inst_state,inst_pct;   /* the update's download: 0 none, 1 under way, 2 ready, 3 failed */
+static char inst_url[256];
 /* "<id> <yyyy-mm-dd>": the date's place, or 0 when it is not that */
 static const char*ver_date(const char*v){const char*d=strchr(v,' ');if(!d||d==v)return 0;d++;
  for(int i=0;i<10;i++)if(i==4||i==7?d[i]!='-':(d[i]<'0'||d[i]>'9'))return 0;return d[10]?0:d;}
@@ -393,17 +402,28 @@ static void upd_answer(void){char*s=upd_buf;while(*s==' '||*s=='\t'||*s=='\r'||*
  if(!rd){snprintf(upd_msg,sizeof upd_msg,"Could not check for updates");return;}
  if(!strcmp(s,AF_VERSION)){snprintf(upd_msg,sizeof upd_msg,"Up to date");return;}
  if(ld&&strcmp(rd,ld)<0){snprintf(upd_msg,sizeof upd_msg,"This build is newer than the release");return;}
- snprintf(upd_msg,sizeof upd_msg,"New version (%s): downloading",rd);static char url[256];snprintf(url,sizeof url,"%s%s",UPD_DL,UPD_FILE);
- G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)url);}
+ snprintf(upd_msg,sizeof upd_msg,"New version (%s): downloading...",rd);snprintf(inst_url,sizeof inst_url,"%s%s",UPD_DL,UPD_FILE);
+ inst_state=1;plus_update_get(inst_url,&inst_state,&inst_pct);}
+static void open_url(const char*u){G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)u);}
 /* every frame on the answer's label until the answer is there */
 static PPt size_of(u32 n);
 static void upd_text(u32 l,const char*t){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,l,(u32)t);float w=size_of(l).x,k=.45f;if(w*k>360)k=360/w;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
-CB(upd_tick){if(upd_state<2)return;upd_answer();upd_state=0;
- upd_text(SELF,upd_msg);G(_ZN7cocos2d6CCNode10unscheduleEMNS_8CCObjectEFvfE,SELF,SEL(upd_tick),0);}CB_END
+CB(upd_tick){if(upd_state>=2){upd_answer();upd_state=0;upd_text(SELF,upd_msg);}
+ if(inst_state==1){plus_update_poll();static int last=-2;if(inst_state==1&&inst_pct!=last){last=inst_pct;char t[80];
+  if(inst_pct>=0)snprintf(t,sizeof t,"Downloading the update: %d%%",inst_pct);else snprintf(t,sizeof t,inst_pct==-2?"Installing the update...":"Downloading the update...");upd_text(SELF,t);}}
+ if(inst_state==2){inst_state=0;
+#ifdef PLUS_ANDROID
+  upd_text(SELF,"Downloaded: install it in the window that opened");
+#else
+  upd_text(SELF,"Updated: restarting...");plus_update_restart();
+#endif
+ }else if(inst_state==3){inst_state=0;upd_text(SELF,"Could not install it here: opened in your browser");open_url(inst_url);}
+ if(upd_state==1||inst_state==1)return;G(_ZN7cocos2d6CCNode10unscheduleEMNS_8CCObjectEFvfE,SELF,SEL(upd_tick),0);}CB_END
 CB(cb_update){u32 self=SELF;G(_ZN7cocos2d6CCNode16removeChildByTagEib,self,UPD_TAG,1);
  PPt w=winsize(),o=pt(0,0);u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)"Checking for updates...",(u32)"bigFont.fnt",0,1,(u32)&o);if(!l)return;
  upd_text(l,"Checking for updates...");setpos(l,w.x/2,w.y/2-46);G(_ZN7cocos2d6CCNode6setTagEi,l,UPD_TAG);VCALL(self,0xf0,l,100);
- if(upd_state!=1){upd_state=1;plus_fetch(UPD_LIST,upd_buf,sizeof upd_buf,&upd_state);}   /* else the last click's question is still out */
+ if(inst_state==1)upd_text(l,"Downloading the update...");   /* the last click's download is still going: this label follows it */
+ else if(upd_state!=1){upd_state=1;plus_fetch(UPD_LIST,upd_buf,sizeof upd_buf,&upd_state);}   /* else the last click's question is still out */
  G(_ZN7cocos2d6CCNode8scheduleEMNS_8CCObjectEFvfE,l,SEL(upd_tick),0);}CB_END
 static PPt size_of(u32 n){PPt s;memset(&s,0,sizeof s);CALLF(M32(M32(n)+0x84),(u32)&s,n);return s;}   /* getContentSize: the result first */
 static void update_button(u32 self,int show){u32 menu=M32(self+TUT_MENU),next=M32(self+TUT_NEXT);if(!menu)return;
@@ -424,7 +444,7 @@ static void version_page(u32 self,u32 pg){u32 box=M32(self+TUT_BOX);
  if(pg!=1)return;
  /* the page's own picture sits behind the panel (this menu shows nothing in v1.4): hidden, and the text goes on the layer, over the panel */
  u32 ch=box?G(_ZN7cocos2d6CCNode11getChildrenEv,box):0;for(u32 i=0;i<cnt(ch);i++)G(_ZN7cocos2d6CCNode10setVisibleEb,at(ch,i),0);
- PPt w=winsize(),o=pt(0,0);static const char*const t[3]={"AlterFive GDPS v1.4 Plus","Version",AF_VERSION};static const float y[3]={55,12,-22},k[3]={.55f,.8f,.7f};
+ PPt w=winsize(),o=pt(0,0);static const char*const t[3]={PLUS_TITLE,"Version",AF_VERSION};static const float y[3]={55,12,-22},k[3]={.55f,.8f,.7f};
  for(int i=0;i<3;i++){u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t[i],(u32)(i==2?"goldFont.fnt":"bigFont.fnt"),0,1,(u32)&o);
   if(!l)continue;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k[i]));setpos(l,w.x/2,w.y/2+y[i]);G(_ZN7cocos2d6CCNode6setTagEi,l,0x7e570+i);VCALL(self,0xf0,l,100);}}
 #ifdef PLUS_DESKTOP
@@ -649,6 +669,19 @@ HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(url)HOOK_END
 void plus_song_limits(u32 base){static const struct{u32 off;u8 op,from,to;}p[4]={{0x145820,0x29,0x38,0x42},{0x145824,0x21,0x38,0x42},{0x14586c,0x28,0x38,0x42},{0x166df6,0x2d,0x39,0x43}};
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||b[0]!=p[i].from){PLOG("song limit %d not as expected (%02x%02x): songs 58-67 off\n",i,b[1],b[0]);return;}}
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,p[i].to);}}
+/* the editor keeps objects above the ground: EditorUI::onCreateObject puts them no lower than y 105, and v1.4's own
+   EditorUI::moveObject (its first instructions jump there) no lower than 91. Down to the bottom of the grid instead, six
+   cells under the ground (y -90): -75 and -89. The camera (EditorUI::constrainGameLayerPosition) stops with the level's
+   point (60, 60) at the top of the toolbar: (60, -120) instead. The limits are found by value in each one's constants. */
+static u32 find4(u32 at,u32 len,const u32*w){for(u32 o=at&~3u;o<at+len;o+=4)if(M32(o)==w[0]&&M32(o+4)==w[1]&&M32(o+8)==w[2]&&M32(o+12)==w[3])return o;return 0;}
+static void poke32(u32 a,u32 v){for(int i=0;i<4;i++)plus_poke8(a+i,(u8)(v>>8*i));}
+void plus_ground_limits(void){static const u32 cr[4]={0x42d20000,0x42d20000,0x46ea4200,0x449f6000},mv[4]={0x42d20000,0x46ea6000,0x42b60000,0x44a14000};
+ u32 f=SYM(_ZN8EditorUI14onCreateObjectEPKc)&~1u,a=f?find4(f,0x400,cr):0;
+ u32 m=SYM(_ZN8EditorUI10moveObjectEP10GameObjectN7cocos2d7CCPointE)&~1u,c=0;
+ if(m&&M16(m)==0x4b01&&M16(m+2)==0x447b&&M16(m+4)==0x4718)c=find4((m+6+M32(m+8))&~1u,0x200,mv);   /* ldr r3, =off; add r3, pc; bx r3 */
+ static const u32 cam[4]={0x42700000,0x42700000,0x46ea9c00,0x44a50000};u32 g=SYM(_ZN8EditorUI26constrainGameLayerPositionEv)&~1u,e=g?find4(g,0x200,cam):0;
+ if(a)poke32(a+4,0xc2960000u);if(c)poke32(c+8,0xc2b20000u);if(e)poke32(e+4,0xc2f00000u);
+ if(!a||!c||!e)PLOG("under the ground: a limit not found (%d%d%d)\n",!!a,!!c,!!e);}
 #elif !defined(PLUS_IOS)   /* iOS: the songs are AlterFiveSongs.dylib's */
 HOOK(_ZN10LevelTools13getAudioTitleEi)SONG4_BODY(title)HOOK_END
 HOOK(_ZN10LevelTools16getAudioFileNameEi)SONG4_BODY(file)HOOK_END

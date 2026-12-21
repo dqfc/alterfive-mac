@@ -2,7 +2,7 @@
 # runs on a Mac: "AlterFive GDPS.app" for Intel, macOS 10.8 and later
 set -e; cd "$(dirname "$0")"; APP="out/AlterFive GDPS.app"; rm -rf out obj; mkdir -p obj "$APP/Contents/MacOS"
 F="-arch x86_64 -mmacosx-version-min=10.8 -O2 -g -fno-strict-aliasing -fwrapv -mdynamic-no-pic -w"
-for f in hle main audio gmd import discord plus posix/posix; do clang $F -c runtime/$f.c -o obj/$(basename $f).o; done
+for f in hle main audio gmd import discord plus update posix/posix; do clang $F -c runtime/$f.c -o obj/$(basename $f).o; done
 clang $F -fno-objc-arc -c runtime/posix/mac.m -o obj/mac.o
 # the translated game needs 32-bit addresses: program at the bottom of memory, not movable
 clang -arch x86_64 -mmacosx-version-min=10.8 -Wl,-no_pie -Wl,-pagezero_size,0x1000 obj/*.o -Wl,-force_load,libgame.a -framework Cocoa -framework CoreText -framework AudioToolbox -framework OpenGL -lz -o "$APP/Contents/MacOS/AlterFiveGDPS"
