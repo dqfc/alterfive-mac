@@ -1,5 +1,5 @@
-AlterFive GDPS v1.4 - Mac build
-===============================
+AlterFive GDPS v1.4.1 - Mac build
+=================================
 Needs an Intel Mac with macOS 10.8 or later. Apple silicon Macs run it through Rosetta 2 (macOS offers to install it).
 
 First start: drag "AlterFive GDPS" onto Applications and open it there. It is not notarized by Apple, so macOS stops it the first time:
@@ -67,6 +67,8 @@ Editor: the pause menu
     Select All, Select All Left, Select All Right: selects every object, or those left / right of the
       middle of the screen (only the kinds allowed in the Delete tab, see below).
     Align X, Align Y: spreads the selected objects evenly between the outermost two, across or up.
+    Filter: what Select All and taps can select, the same choice as in the Delete tab: Any Object, Details
+      (decoration only) or Selected (objects with the IDs selected when it was chosen). Tap to go to the next.
 Editor: Delete tab:
   Delete Selected (the game's own), Delete Start Pos: every Start Pos in the level,
   Delete Same Object: every object with the same ID as the ones selected. All can be undone.
@@ -75,9 +77,11 @@ Editor: Delete tab:
 Editor: Portals: select one ship, UFO, ball or cube portal and tick "Preview" to see the floor and ceiling of
   its part. Saved with the level.
 Editor: Start Pos: its popup has a "Disable" checkbox. A disabled Start Pos is skipped when playing.
-Editor: the Edit tab has three pages. The second ends with four small arrows that move the selection 1/60 of a block;
+Editor: the Edit tab has three pages. The second ends with four smaller arrows that move the selection 1/60 of a block;
   the third has the flips, the 90 and 45 degree rotations and FREE.
 Editor: the grid goes six blocks under the ground.
+v1.4.1's own additions: Map Packs on the Create screen (the packs come from the server), and a slab tab in the
+  editor's build menu.
 
 Main menu: the X button in the top left corner closes the game (it asks first).
 

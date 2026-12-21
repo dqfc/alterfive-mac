@@ -1,1 +1,1 @@
-#define AF_VERSION "c1bb6778 2026-12-21"
+#define AF_VERSION "fba7ec64 2026-12-21"

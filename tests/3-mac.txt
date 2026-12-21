@@ -1,6 +1,6 @@
 150 sys front
 200 tap 890 340
-330 tap 640 440
+330 tap 910 510
 460 sys click 500 630
 500 sys key 4 h 1 0
 504 sys key 4 h 0 0

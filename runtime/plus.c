@@ -43,6 +43,8 @@ static int portal_kind(u32 o);
 static int ed_layer=-1,ed_pasting;static u32 ed_layer_label;
 /* what can be selected (Delete tab): 0 any object, 1 details only, 2 only the objects (IDs) that were selected */
 static int sel_mode;static u32 filt[32];static int nfilt;static u32 mode_tog[3];
+static u32 filt_lbl;   /* the pause menu's Filter button text, while the pause menu is open */
+static const char*const filt_txt[3]={"Filter:\nAny","Filter:\nDetails","Filter:\nSelected"};
 static int on_layer(u32 o){return ed_layer<0||(int)(obj_data(o)&0xffff)==ed_layer;}
 static int in_filt(u32 o){u32 k=obj_key(o);for(int i=0;i<nfilt;i++)if(filt[i]==k)return 1;return 0;}
 static int passes(u32 o){if(!on_layer(o))return 0;if(sel_mode==1)return G(_ZNK10GameObject7getTypeEv,o)==7;if(sel_mode==2)return in_filt(o);return 1;}
@@ -145,12 +147,13 @@ static int is_class(u32 n,const char*c){const char*k=class_of(n);return k&&strst
 #define PB_TW 27.f      /* room for the text on a button */
 #define PB_TH 15.f
 /* the gray button: AF_pauseBtn.png (34 x 22 points) with its text scaled to fit */
+static u32 gray_lbl;   /* the label of the last one made */
+static void gray_fit(u32 l){PPt c;memset(&c,0,sizeof c);CALLF(M32(M32(l)+0x84),(u32)&c,l);float k=0.5f;
+ if(c.x*k>PB_TW)k=PB_TW/c.x;if(c.y*k>PB_TH)k=PB_TH/c.y;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
 static u32 gray_btn(u32 menu,const char*t,u32 sel,int tag,float x,float y){PPt o=pt(0,0);
  u32 sp=G(_ZN7cocos2d8CCSprite6createEPKc,(u32)"AF_pauseBtn.png");if(!sp)return 0;
  u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)"bigFont.fnt",0,1,(u32)&o);
- PPt c;memset(&c,0,sizeof c);CALLF(M32(M32(l)+0x84),(u32)&c,l);float k=0.5f;
- if(c.x*k>PB_TW)k=PB_TW/c.x;if(c.y*k>PB_TH)k=PB_TH/c.y;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));
- VCALL(sp,0xf0,l,1);setpos(l,17.f,11.5f);
+ gray_fit(l);gray_lbl=l;VCALL(sp,0xf0,l,1);setpos(l,17.f,11.5f);
  u32 it=G(_ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,sp,0,ui_,sel,0);if(!it)return 0;
  G(_ZN7cocos2d6CCNode6setTagEi,it,tag);VCALL(menu,0xec,it);setpos(it,x,y);return it;}
 static void check_row(u32 layer,u32 menu,u32 tog,u32 lbl,float y){PPt o=to_node(menu,PB_CX,y);setpos(tog,o.x,o.y);setpos(lbl,PB_LX,y);(void)layer;}
@@ -161,6 +164,12 @@ static void new_check(u32 layer,u32 menu,const char*t,u32 sel,int on,float y,flo
  u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)"bigFont.fnt",0,0,(u32)&o);
  G(_ZN7cocos2d13CCLabelBMFont14setAnchorPointERKNS_7CCPointE,l,(u32)&an);G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(ls));VCALL(layer,0xf0,l,0);
  check_row(layer,menu,tog,l,y);}
+static void mode_set(int m);static void ids_of_selection(u32 ui);
+/* the Delete tab's "what can be selected" in the pause menu too: one gray button that steps through the three (Selected Object Only takes the IDs of
+   what is selected, and is passed over when nothing is) */
+CB(cb_filter){u32 ui=SELF;int m=(sel_mode+1)%3;if(m==2){ids_of_selection(ui);if(!nfilt)m=0;}
+ mode_set(m);G(_ZN8EditorUI11deselectAllEv,ui);
+ if(filt_lbl){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,filt_lbl,(u32)filt_txt[m]);gray_fit(filt_lbl);}}CB_END
 HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!lel_)RET(r);
  PPt z=winsize();
  /* v1.4's checkboxes: a menu of two togglers (Preview Mode above Enable Ground) and two labels on the layer */
@@ -186,6 +195,7 @@ HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!le
  gray_btn(m,"Select\nAll Right",SEL(cb_select),2,bx,by-2*PB_BDY);
  gray_btn(m,"Align X",SEL(cb_align),0,bx,by-3*PB_BDY);
  gray_btn(m,"Align Y",SEL(cb_align),1,bx,by-4*PB_BDY);
+ filt_lbl=gray_btn(m,filt_txt[sel_mode],SEL(cb_filter),0,bx,by-5*PB_BDY)?gray_lbl:0;
  RET(r);}HOOK_END
 
 static void add_layer_arrows(u32 ui){PPt z=winsize(),an=pt(0.5f,0.5f),o=pt(0,0);float x=z.x-34,y=z.y-172;
@@ -312,7 +322,12 @@ HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0
 static u32 move_ui;
 HOOK(_ZN8EditorUI14createMoveMenuEv){move_ui=ARG(0);u32 r=ORIG();move_ui=0;RET(r);}HOOK_END
 HOOK(_ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE){u32 arr=ARG(0);
- if(move_ui&&arr){static const char*const fr[4]={"edit_upBtn_001.png","edit_downBtn_001.png","edit_leftBtn_001.png","edit_rightBtn_001.png"};
+ if(move_ui&&arr){
+#ifdef PLUS_IOS
+  static const char*const fr[4]={"edit_upBtn_001.png","edit_downBtn_001.png","edit_leftBtn_001.png","edit_rightBtn_001.png"};
+#else   /* v1.4.1's AF_Gamesheet has smaller arrows for them */
+  static const char*const fr[4]={"edit_upBtnTiny_001.png","edit_downBtnTiny_001.png","edit_leftBtnTiny_001.png","edit_rightBtnTiny_001.png"};
+#endif
   for(int i=0;i<4;i++){u32 it=G(_ZN8EditorUI15getSpriteButtonEPKcMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuEf,move_ui,(u32)fr[i],SEL(cb_step),0,0,f2u(0.9f));
    if(!it)continue;G(_ZN7cocos2d6CCNode6setTagEi,it,i+1);G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,arr,it);fine_btn[i]=it;}
 #ifdef PLUS_IOS
@@ -355,8 +370,8 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
    which downloads it. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's button menu. */
 #define UPD_LIST "https://raw.githubusercontent.com/dqfc/alterfive-mac/main/latest.txt"
 #define UPD_DL "https://github.com/dqfc/alterfive-mac/releases/latest/download/"
-#if defined(PLUS_ANDROID)
-#define UPD_FILE "AlterFive-GDPS-v1.4-Plus.apk"
+#if defined(PLUS_ANDROID)   /* one APK per app ID: publish.sh uploads both */
+#define UPD_FILE (strcmp(plus_app_id(),"com.robtopx.geometryjump")?"AlterFive-GDPS-Plus.apk":"AlterFive-GDPS-Plus-robtopx.apk")
 #elif defined(__APPLE__)
 #define UPD_FILE "AlterFiveGDPS-Mac.dmg"
 #else
@@ -378,8 +393,8 @@ static void upd_answer(void){char*s=upd_buf;while(*s==' '||*s=='\t'||*s=='\r'||*
  if(!rd){snprintf(upd_msg,sizeof upd_msg,"Could not check for updates");return;}
  if(!strcmp(s,AF_VERSION)){snprintf(upd_msg,sizeof upd_msg,"Up to date");return;}
  if(ld&&strcmp(rd,ld)<0){snprintf(upd_msg,sizeof upd_msg,"This build is newer than the release");return;}
- snprintf(upd_msg,sizeof upd_msg,"New version (%s): downloading",rd);
- G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)(UPD_DL UPD_FILE));}
+ snprintf(upd_msg,sizeof upd_msg,"New version (%s): downloading",rd);static char url[256];snprintf(url,sizeof url,"%s%s",UPD_DL,UPD_FILE);
+ G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)url);}
 /* every frame on the answer's label until the answer is there */
 static PPt size_of(u32 n);
 static void upd_text(u32 l,const char*t){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,l,(u32)t);float w=size_of(l).x,k=.45f;if(w*k>360)k=360/w;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
