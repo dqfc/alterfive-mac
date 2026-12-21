@@ -348,16 +348,68 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
 #else
 #define TUT_BOX 0x1cc
 #endif
+#ifndef PLUS_IOS
+/* ---- Check for updates: a button left of Next on that page. latest.txt in the public dqfc/alterfive-mac repository holds the
+   version of the builds in its latest release, as AF_VERSION spells it ("bf1e17e2 2026-12-21"; windows-port/publish.sh writes
+   it). A different one that is not older than this build is an update: its file for this platform is opened in the browser,
+   which downloads it. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's button menu. */
+#define UPD_LIST "https://raw.githubusercontent.com/dqfc/alterfive-mac/main/latest.txt"
+#define UPD_DL "https://github.com/dqfc/alterfive-mac/releases/latest/download/"
+#if defined(PLUS_ANDROID)
+#define UPD_FILE "AlterFive-GDPS-v1.4-Plus.apk"
+#elif defined(__APPLE__)
+#define UPD_FILE "AlterFiveGDPS-Mac.dmg"
+#else
+#define UPD_FILE "AlterFiveGDPS-Windows.zip"
+#endif
+#define UPD_TAG 0x7e573
+#define UPD_BTN 0x7e574
+#define TUT_MENU 0x1b0   /* TutorialLayer: its button menu and the Next button in it */
+#define TUT_NEXT 0x1d4
+static volatile int upd_state;   /* 0 not asked, 1 asking, 2 answer in upd_buf, 3 no answer */
+static char upd_buf[256];
+static char upd_msg[160];
+/* "<id> <yyyy-mm-dd>": the date's place, or 0 when it is not that */
+static const char*ver_date(const char*v){const char*d=strchr(v,' ');if(!d||d==v)return 0;d++;
+ for(int i=0;i<10;i++)if(i==4||i==7?d[i]!='-':(d[i]<'0'||d[i]>'9'))return 0;return d[10]?0:d;}
+static void upd_answer(void){char*s=upd_buf;while(*s==' '||*s=='\t'||*s=='\r'||*s=='\n')s++;
+ char*e=s;while(*e&&*e!='\r'&&*e!='\n')e++;*e=0;while(e>s&&e[-1]==' ')*--e=0;
+ const char*rd=upd_state==2?ver_date(s):0,*ld=ver_date(AF_VERSION);
+ if(!rd){snprintf(upd_msg,sizeof upd_msg,"Could not check for updates");return;}
+ if(!strcmp(s,AF_VERSION)){snprintf(upd_msg,sizeof upd_msg,"Up to date");return;}
+ if(ld&&strcmp(rd,ld)<0){snprintf(upd_msg,sizeof upd_msg,"This build is newer than the release");return;}
+ snprintf(upd_msg,sizeof upd_msg,"New version (%s): downloading",rd);
+ G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)(UPD_DL UPD_FILE));}
+/* every frame on the answer's label until the answer is there */
+static PPt size_of(u32 n);
+static void upd_text(u32 l,const char*t){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,l,(u32)t);float w=size_of(l).x,k=.45f;if(w*k>360)k=360/w;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
+CB(upd_tick){if(upd_state<2)return;upd_answer();upd_state=0;
+ upd_text(SELF,upd_msg);G(_ZN7cocos2d6CCNode10unscheduleEMNS_8CCObjectEFvfE,SELF,SEL(upd_tick),0);}CB_END
+CB(cb_update){u32 self=SELF;G(_ZN7cocos2d6CCNode16removeChildByTagEib,self,UPD_TAG,1);
+ PPt w=winsize(),o=pt(0,0);u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)"Checking for updates...",(u32)"bigFont.fnt",0,1,(u32)&o);if(!l)return;
+ upd_text(l,"Checking for updates...");setpos(l,w.x/2,w.y/2-46);G(_ZN7cocos2d6CCNode6setTagEi,l,UPD_TAG);VCALL(self,0xf0,l,100);
+ if(upd_state!=1){upd_state=1;plus_fetch(UPD_LIST,upd_buf,sizeof upd_buf,&upd_state);}   /* else the last click's question is still out */
+ G(_ZN7cocos2d6CCNode8scheduleEMNS_8CCObjectEFvfE,l,SEL(upd_tick),0);}CB_END
+static PPt size_of(u32 n){PPt s;memset(&s,0,sizeof s);CALLF(M32(M32(n)+0x84),(u32)&s,n);return s;}   /* getContentSize: the result first */
+static void update_button(u32 self,int show){u32 menu=M32(self+TUT_MENU),next=M32(self+TUT_NEXT);if(!menu)return;
+ G(_ZN7cocos2d6CCNode16removeChildByTagEib,menu,UPD_BTN,1);G(_ZN7cocos2d6CCNode16removeChildByTagEib,self,UPD_TAG,1);if(!show||!next)return;
+ u32 sp=G(_ZN12ButtonSprite6createEPKcf,(u32)"Check for updates",f2u(.7f));if(!sp)return;
+ u32 it=G(_ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,sp,0,self,SEL(cb_update),0);if(!it)return;
+ G(_ZN7cocos2d6CCNode6setTagEi,it,UPD_BTN);VCALL(menu,0xec,it);
+ float nw=size_of(next).x*u2f(G(_ZN7cocos2d6CCNode8getScaleEv,next)),bw=size_of(it).x;
+ setpos(it,px(next)-nw/2-bw/2-10,py(next));}
+#endif
 static void version_page(u32 self,u32 pg){u32 box=M32(self+TUT_BOX);
 #ifdef PLUS_IOS
  for(int i=0;i<3;i++){u32 c=G(_ZN7cocos2d6CCNode13getChildByTagEi,self,0x7e570+i);if(c)G(_ZN7cocos2d6CCNode11removeChildEPS0_b,self,c,1);}   /* no removeChildByTag found there */
 #else
  for(int i=0;i<3;i++)G(_ZN7cocos2d6CCNode16removeChildByTagEib,self,0x7e570+i,1);   /* last time's, when the page changes */
+ update_button(self,pg==1);
 #endif
  if(pg!=1)return;
  /* the page's own picture sits behind the panel (this menu shows nothing in v1.4): hidden, and the text goes on the layer, over the panel */
  u32 ch=box?G(_ZN7cocos2d6CCNode11getChildrenEv,box):0;for(u32 i=0;i<cnt(ch);i++)G(_ZN7cocos2d6CCNode10setVisibleEb,at(ch,i),0);
- PPt w=winsize(),o=pt(0,0);static const char*const t[3]={"AlterFive GDPS v1.4 Plus","Version",AF_VERSION};static const float y[3]={45,0,-35},k[3]={.55f,.8f,.7f};
+ PPt w=winsize(),o=pt(0,0);static const char*const t[3]={"AlterFive GDPS v1.4 Plus","Version",AF_VERSION};static const float y[3]={55,12,-22},k[3]={.55f,.8f,.7f};
  for(int i=0;i<3;i++){u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t[i],(u32)(i==2?"goldFont.fnt":"bigFont.fnt"),0,1,(u32)&o);
   if(!l)continue;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k[i]));setpos(l,w.x/2,w.y/2+y[i]);G(_ZN7cocos2d6CCNode6setTagEi,l,0x7e570+i);VCALL(self,0xf0,l,100);}}
 #ifdef PLUS_DESKTOP

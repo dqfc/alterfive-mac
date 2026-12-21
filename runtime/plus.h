@@ -85,4 +85,7 @@ void glLineWidth(float);
 /* cocos2d objects here derive from CCObject (0x18 bytes): CCPoint/CCSize are 0x20 bytes with x,y at +0x18; CCRect is 0x58 */
 typedef struct{u32 h[6];float x,y;}PPt;
 typedef struct{u32 h[6];PPt o;PPt s;}PRect;
+/* Check for updates (not on iOS): fetches an https URL on a thread of its own, with the platform's own web code (main.c on
+   desktop, android-plus/loader.c on Android). *state becomes 2 with the body in out (ended by a 0), or 3 if it failed. */
+void plus_fetch(const char*url,char*out,int max,volatile int*state);
 #endif

@@ -57,6 +57,11 @@ int plat_screen_h(void){__block int h=0;on_main(^{NSScreen*s=[win screen]?[win s
 int plat_minimized(void){return mini;}
 void plat_fullscreen(void){dispatch_async(dispatch_get_main_queue(),^{[win toggleFullScreen:nil];});}
 void plat_url(const char*u){NSString*s=[[NSString alloc]initWithUTF8String:u];dispatch_async(dispatch_get_main_queue(),^{NSURL*l=s?[NSURL URLWithString:s]:nil;BOOL ok=l&&[[NSWorkspace sharedWorkspace]openURL:l];logf_("  browser: %s",ok?"ok":"failed");[s release];});}
+int plat_fetch(const char*u,char*out,int n){int ok=0;out[0]=0;NSAutoreleasePool*p=[NSAutoreleasePool new];NSURL*l=[NSURL URLWithString:[NSString stringWithUTF8String:u]];
+ NSURLRequest*q=l?[NSURLRequest requestWithURL:l cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15]:nil;NSURLResponse*r=nil;NSError*e=nil;
+ NSData*d=q?[NSURLConnection sendSynchronousRequest:q returningResponse:&r error:&e]:nil;int code=[r isKindOfClass:[NSHTTPURLResponse class]]?(int)[(NSHTTPURLResponse*)r statusCode]:0;
+ if(d&&code==200){int k=(int)MIN((NSUInteger)(n-1),[d length]);memcpy(out,[d bytes],k);out[k]=0;ok=1;}
+ else logf_("  fetch: status %d %s",code,e?[[e localizedDescription]UTF8String]:"");[p drain];return ok;}
 void plat_box(const char*t,const char*s){NSString*a=[[NSString alloc]initWithUTF8String:t],*b=[[NSString alloc]initWithUTF8String:s];on_main(^{[NSApplication sharedApplication];NSAlert*w=[[NSAlert alloc]init];[w setMessageText:a?a:@""];[w setInformativeText:b?b:@""];[w runModal];[w release];});[a release];[b release];}
 int plat_pick(int save,const char*title,const char*ext,const char*name,char*out,int n){__block int ok=0;
  on_main(^{NSAutoreleasePool*p=[NSAutoreleasePool new];NSSavePanel*w=save?[NSSavePanel savePanel]:[NSOpenPanel openPanel];[w setTitle:[NSString stringWithUTF8String:title]];[w setMessage:[NSString stringWithUTF8String:title]];

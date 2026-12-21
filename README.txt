@@ -30,6 +30,8 @@ Settings: config.ini in the save folder (window size, fullscreen, fps_limit, vsy
             most in one second / all clicks, counted per attempt, green while held
 Discord:  your profile shows the level you are playing, its author and the time. Turn it off with enabled=0 under [discord]
           in config.ini. Needs the Discord desktop app.
+Updates:  Settings > How to play shows this build's version. "Check for updates" on that page asks GitHub
+          for a newer one; if there is one, your browser downloads the new DMG.
 Saves:    ~/Library/Application Support/AlterFiveGDPS   (log.txt there explains any crash)
           In Finder: Go > Go to Folder, and paste that path
 

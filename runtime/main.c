@@ -5,6 +5,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <mmsystem.h>
+#include <wininet.h>
 #include <GL/gl.h>
 #elif defined __APPLE__
 #include <OpenGL/gl.h>
@@ -34,6 +35,30 @@ static void open_url(const char*u){LOG("openURL %s",u);if(strncmp(u,"http://",7)
 #else
 static void open_url(const char*u){LOG("openURL %s",u);if(strncmp(u,"http://",7)&&strncmp(u,"https://",8))return;plat_url(u);}
 #endif
+/* ---- Check for updates (plus.c): one https GET, on a thread of its own. Windows: WinINet; Mac: plat_fetch in mac.m.
+   AF_UPDATE_URL, for tests, asks another address instead. */
+#ifdef _WIN32
+static int http_get(const char*url,char*out,int n){int ok=0;DWORD got=0,code=0,len=sizeof code,to=15000;out[0]=0;
+ HINTERNET h=InternetOpenA("AlterFiveGDPS",INTERNET_OPEN_TYPE_PRECONFIG,0,0,0);if(!h){LOG("  InternetOpen: error %lu",GetLastError());return 0;}
+ InternetSetOptionA(h,INTERNET_OPTION_CONNECT_TIMEOUT,&to,sizeof to);InternetSetOptionA(h,INTERNET_OPTION_RECEIVE_TIMEOUT,&to,sizeof to);
+ HINTERNET r=InternetOpenUrlA(h,url,"Cache-Control: no-cache\r\n",(DWORD)-1,INTERNET_FLAG_RELOAD|INTERNET_FLAG_NO_CACHE_WRITE|INTERNET_FLAG_NO_UI|INTERNET_FLAG_NO_COOKIES,0);
+ if(!r)LOG("  InternetOpenUrl: error %lu",GetLastError());
+ else{if(HttpQueryInfoA(r,HTTP_QUERY_STATUS_CODE|HTTP_QUERY_FLAG_NUMBER,&code,&len,0)&&code==200){DWORD k;ok=1;while(got+1<(DWORD)n&&InternetReadFile(r,out+got,n-1-got,&k)&&k)got+=k;}
+  else LOG("  HTTP status %lu",code);InternetCloseHandle(r);}
+ out[got]=0;InternetCloseHandle(h);return ok;}
+#else
+#define http_get plat_fetch
+#endif
+typedef struct{char url[400];char*out;int max;volatile int*state;}Fetch;
+static DWORD WINAPI fetch_thread(void*a){Fetch*f=a;int ok=http_get(f->url,f->out,f->max);LOG("update check %s: %s",f->url,ok?f->out:"failed");
+ __sync_synchronize();*f->state=ok?2:3;free(f);return 0;}
+void plus_fetch(const char*url,char*out,int max,volatile int*state){Fetch*f=calloc(1,sizeof*f);const char*o=getenv("AF_UPDATE_URL");
+ snprintf(f->url,sizeof f->url,"%s",o&&*o?o:url);f->out=out;f->max=max;f->state=state;
+ HANDLE t=CreateThread(0,1<<20,fetch_thread,f,0,0);
+#ifdef _WIN32
+ if(t)CloseHandle(t);
+#endif
+ if(!t){LOG("update check: no thread");free(f);*state=3;}}
 /* ---- assets */
 void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;char p[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);FILE*f=u8open(p,"rb");static int tr=-1;if(tr<0)tr=getenv("AF_TRACE")!=0;if(tr||(!f&&!strstr(name,".dat")))LOG("asset %s%s",name,f?"":" MISSING");if(!f)return 0;fseek(f,0,SEEK_END);u32 n=ftell(f);fseek(f,0,SEEK_SET);u8*d=malloc(n+1);fread(d,1,n,f);d[n]=0;fclose(f);if(size)*size=n;return d;}
 static int has_asset(const char*name){const char*b=strrchr(name,'/');b=b?b+1:name;if(!*b)return 0;char p[1400];wchar_t w[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1400);return GetFileAttributesW(w)!=INVALID_FILE_ATTRIBUTES;}

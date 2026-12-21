@@ -98,7 +98,8 @@ BOOL PostMessageW(HWND,UINT,WPARAM,LPARAM);BOOL PeekMessageW(MSG*,HWND,UINT,UINT
 /* ---- one per system: mac.m, linux.c */
 extern int plat_w,plat_h;                                  /* size of the picture area in pixels, once the window is there */
 void plat_gl(int vsync);void plat_swap(void);void*plat_proc(const char*);int plat_screen_h(void);int plat_minimized(void);
-void plat_fullscreen(void);void plat_url(const char*);void plat_box(const char*title,const char*text);
+void plat_fullscreen(void);void plat_url(const char*);int plat_fetch(const char*url,char*out,int n);   /* https GET into out (ended by a 0); 1 = status 200 */
+void plat_box(const char*title,const char*text);
 int plat_pick(int save,const char*title,const char*ext,const char*name,char*out,int n);   /* file dialog; 1 = chosen */
 /* white text on nothing: one byte of opacity per pixel, from lo_malloc. w, h: 0 = as large as needed. align 0 left 1 right 2 centre */
 unsigned char*plat_text(const char*s,const char*font,int size,int bold,int align,int valign,int*w,int*h);
