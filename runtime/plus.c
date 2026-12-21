@@ -495,23 +495,41 @@ static void ground_update(void){
   while(nground<need){u32 g=make_ground(gl);if(!g)break;grounds[nground++]=g;}}
  for(int i=0;i<nground;i++){int vis=i<need;G(_ZN7cocos2d6CCNode10setVisibleEb,grounds[i],vis);if(vis)setpos(grounds[i],x+i*w,0);}}
 /* Preview Mode (bit 2 of the level layer's tag, v1.4's checkbox): the background and the ground in the level's colors,
-   the start colors changed by the BG (29) and G (30) color triggers left of the middle of the view, as when playing */
+   the start colors changed by the BG (29) and G (30) color triggers left of the middle of the view, as when playing.
+   While the editor's music plays, its line (v1.4's Play button, tag MUSIC_LINE on the game layer, moving at the player's
+   311.58 units a second) takes the place of the middle of the view, and each trigger it has passed fades its color in over
+   the trigger's duration, from wherever the color was, as when playing. */
 #ifdef PLUS_IOS
 #define COL3(f,o) ({u8 _c[4]={0,0,0,0};CALLF(SYM(f),(u32)(uintptr_t)_c,(o));(u32)_c[0]|(u32)_c[1]<<8|(u32)_c[2]<<16;})   /* iOS: a 3-byte struct comes back through a pointer */
+#define TINT_DUR(o) 0.f   /* iOS: GameObject::getTintDuration has no address in the map yet, so the colors change at once */
 #else
 #define COL3(f,o) G(f,(o))
+#define TINT_DUR(o) u2f(G(_ZNK10GameObject15getTintDurationEv,(o)))
 #endif
-typedef struct{float cx,bx,gx;u32 bg,g;}Tint;
+#define MUSIC_LINE 0x7a10
+#define PLAYER_SPEED 311.58f
+#define TINT_MAX 4096
+typedef struct{float x,len;u32 c;}Trig;
+typedef struct{float cx;int fade,n[2];Trig t[2][TINT_MAX];}Tint;   /* [0] BG triggers, [1] G triggers, left of cx */
+static Tint tint;
 static void tint_one(u32 o,void*x){Tint*t=x;u32 k=obj_key(o);if(k!=29&&k!=30)return;float ox=px(o);if(ox>t->cx)return;
- if(k==29&&ox>=t->bx){t->bx=ox;t->bg=COL3(_ZNK10GameObject12getTintColorEv,o);}else if(k==30&&ox>=t->gx){t->gx=ox;t->g=COL3(_ZNK10GameObject12getTintColorEv,o);}}
+ int ch=k==30;if(t->n[ch]>=TINT_MAX)return;Trig*r=&t->t[ch][t->n[ch]++];r->x=ox;r->c=COL3(_ZNK10GameObject12getTintColorEv,o);
+ r->len=t->fade?TINT_DUR(o)*PLAYER_SPEED:0;}
+static int by_trig_x(const void*a,const void*b){float x=((const Trig*)a)->x,y=((const Trig*)b)->x;return x<y?-1:x>y;}
+static u32 mix_rgb(u32 a,u32 b,float k){u32 r=0;for(int s=0;s<24;s+=8){float p=a>>s&255,q=b>>s&255;r|=(u32)(p+(q-p)*k+0.5f)<<s;}return r;}
+/* the color at x: each trigger, in order, fades from the color at its own x to its color over len units */
+static u32 tint_at(Trig*t,int n,u32 start,float x){qsort(t,n,sizeof*t,by_trig_x);u32 from=start,to=start;float x0=0,len=0;
+ for(int i=0;i<=n;i++){float at=i<n?t[i].x:x,k=len>0?(at-x0)/len:1;u32 c=k>=1?to:mix_rgb(from,to,k<0?0:k);if(i==n)return c;
+  from=c;to=t[i].c;x0=t[i].x;len=t[i].len;}return to;}
 static void set_rgb(u32 spr,u32 c){u8 b[4]={c&255,(c>>8)&255,(c>>16)&255,0};G(_ZN7cocos2d8CCSprite8setColorERKNS_10_ccColor3BE,spr,(u32)b);}
 static void preview_update(void){
  static int was;u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
  int on=pv_on(gl);if(!on&&!was)return;
  u32 bg=0xffffff,gc=ground_col0[0]|ground_col0[1]<<8|ground_col0[2]<<16;
- if(on){u32 ls=G(_ZNK16LevelEditorLayer16getLevelSettingsEv,lel_);View v=view_of(gl);
-  Tint t={(v.x0+v.x1)/2,-1e9f,-1e9f,ls?COL3(_ZNK19LevelSettingsObject15getStartBGColorEv,ls):0xffffff,ls?COL3(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc};
-  each_object(lel_,tint_one,&t);bg=t.bg;gc=t.g;}
+ if(on){u32 ls=G(_ZNK16LevelEditorLayer16getLevelSettingsEv,lel_),line=G(_ZN7cocos2d6CCNode13getChildByTagEi,gl,MUSIC_LINE);View v=view_of(gl);
+  Tint*t=&tint;t->cx=line?px(line):(v.x0+v.x1)/2;t->fade=line!=0;t->n[0]=t->n[1]=0;each_object(lel_,tint_one,t);
+  bg=tint_at(t->t[0],t->n[0],ls?COL3(_ZNK19LevelSettingsObject15getStartBGColorEv,ls):0xffffff,t->cx);
+  gc=tint_at(t->t[1],t->n[1],ls?COL3(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc,t->cx);}
  was=on;if(bg_spr&&is_class(bg_spr,"CCSprite"))set_rgb(bg_spr,bg);
  for(int i=0;i<nground;i++){u32 sp=G(_ZNK13GJGroundLayer15getGroundSpriteEv,grounds[i]);if(sp)set_rgb(sp,gc);}}
 CB(ovl_draw){if(!lel_)return;

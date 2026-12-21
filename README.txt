@@ -54,7 +54,8 @@ Editor layers
 Editor: the pause menu
   Checkboxes (left):
     Preview Mode: the background and ground in the level's colors instead of gray, following
-      the background and ground color triggers as you scroll.
+      the background and ground color triggers as you scroll. While the music plays (Play button),
+      the colors follow the music line instead, fading in over each trigger's time as when playing.
     Show Ground: shows the ground under the whole view.
     Show Hitboxes: shows what kills you (red), what you stand on (blue) and the rest (green).
     Show Grid: turn the editor grid off or on. The start line, ground line and music lines stay.
