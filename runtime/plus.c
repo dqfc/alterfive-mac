@@ -43,11 +43,13 @@ static int portal_kind(u32 o);
 static int ed_layer=-1,ed_pasting;static u32 ed_layer_label;
 /* what can be selected (Delete tab): 0 any object, 1 details only, 2 only the objects (IDs) that were selected */
 static int sel_mode;static u32 filt[32];static int nfilt;static u32 mode_tog[3];
-static u32 filt_lbl;   /* the pause menu's Filter button text, while the pause menu is open */
-static const char*const filt_txt[3]={"Filter:\nAny","Filter:\nDetails","Filter:\nSelected"};
+/* the pause menu's Select Filter checkbox: the same as Selected Object Only, with IDs and an on/off of its own, so neither
+   changes the other; both apply when both are on */
+static int pf_on;static u32 pfilt[32];static int npfilt;
 static int on_layer(u32 o){return ed_layer<0||(int)(obj_data(o)&0xffff)==ed_layer;}
-static int in_filt(u32 o){u32 k=obj_key(o);for(int i=0;i<nfilt;i++)if(filt[i]==k)return 1;return 0;}
-static int passes(u32 o){if(!on_layer(o))return 0;if(sel_mode==1)return G(_ZNK10GameObject7getTypeEv,o)==7;if(sel_mode==2)return in_filt(o);return 1;}
+static int in_ids(u32 o,const u32*ids,int n){u32 k=obj_key(o);for(int i=0;i<n;i++)if(ids[i]==k)return 1;return 0;}
+static int passes(u32 o){if(!on_layer(o))return 0;if(pf_on&&!in_ids(o,pfilt,npfilt))return 0;
+ if(sel_mode==1)return G(_ZNK10GameObject7getTypeEv,o)==7;if(sel_mode==2)return in_ids(o,filt,nfilt);return 1;}
 static void obj_fade(u32 o,void*x){(void)x;u32 d=obj_data(o);int off=!on_layer(o);if(off==(int)(d>>24&1))return;
  u32 keep=d&KEEP_BITS;
  if(off){u32 op=G(_ZN7cocos2d8CCSprite10getOpacityEv,o)&255;obj_put(o,keep|op<<16|1u<<24);G(_ZN10GameObject10setOpacityEh,o,(op+2)/4);}
@@ -164,12 +166,12 @@ static void new_check(u32 layer,u32 menu,const char*t,u32 sel,int on,float y,flo
  u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)"bigFont.fnt",0,0,(u32)&o);
  G(_ZN7cocos2d13CCLabelBMFont14setAnchorPointERKNS_7CCPointE,l,(u32)&an);G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(ls));VCALL(layer,0xf0,l,0);
  check_row(layer,menu,tog,l,y);}
-static void mode_set(int m);static void ids_of_selection(u32 ui);
-/* the Delete tab's "what can be selected" in the pause menu too: one gray button that steps through the three (Selected Object Only takes the IDs of
-   what is selected, and is passed over when nothing is) */
-CB(cb_filter){u32 ui=SELF;int m=(sel_mode+1)%3;if(m==2){ids_of_selection(ui);if(!nfilt)m=0;}
- mode_set(m);G(_ZN8EditorUI11deselectAllEv,ui);
- if(filt_lbl){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,filt_lbl,(u32)filt_txt[m]);gray_fit(filt_lbl);}}CB_END
+static int ids_into(u32 ui,u32*ids);
+/* Select Filter: ticking it takes the IDs of what is selected (with nothing selected it stays off). The toggler flips itself
+   after this returns: when it has to stay off it is set on here first */
+CB(cb_pfilt){u32 ui=SELF;if(pf_on){pf_on=0;return;}
+ npfilt=ids_into(ui,pfilt);if(!npfilt){G(_ZN17CCMenuItemToggler6toggleEb,SENDER,1);return;}
+ pf_on=1;G(_ZN8EditorUI11deselectAllEv,ui);}CB_END
 HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!lel_)RET(r);
  PPt z=winsize();
  /* v1.4's checkboxes: a menu of two togglers (Preview Mode above Enable Ground) and two labels on the layer */
@@ -188,6 +190,7 @@ HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!le
  new_check(self,tm,"Show Hitboxes",SEL(cb_hit),show_hit,y-2*PB_CDY,ts,ls);
  new_check(self,tm,"Show Grid",SEL(cb_grid),show_grid,y-3*PB_CDY,ts,ls);
  new_check(self,tm,"Preview Animations",SEL(cb_anim),anim_on,y-4*PB_CDY,ts,ls);
+ new_check(self,tm,"Select Filter",SEL(cb_pfilt),pf_on,y-5*PB_CDY,ts,ls);
  u32 m=G(_ZN7cocos2d6CCMenu6createEv);VCALL(self,0xf0,m,10);setpos(m,0,0);
  float bx=z.x-PB_BX,by=z.y-PB_BTOP;
  gray_btn(m,"Select\nAll",SEL(cb_select),0,bx,by);
@@ -195,7 +198,6 @@ HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!le
  gray_btn(m,"Select\nAll Right",SEL(cb_select),2,bx,by-2*PB_BDY);
  gray_btn(m,"Align X",SEL(cb_align),0,bx,by-3*PB_BDY);
  gray_btn(m,"Align Y",SEL(cb_align),1,bx,by-4*PB_BDY);
- filt_lbl=gray_btn(m,filt_txt[sel_mode],SEL(cb_filter),0,bx,by-5*PB_BDY)?gray_lbl:0;
  RET(r);}HOOK_END
 
 static void add_layer_arrows(u32 ui){PPt z=winsize(),an=pt(0.5f,0.5f),o=pt(0,0);float x=z.x-34,y=z.y-172;
@@ -221,8 +223,9 @@ static u32 check_box(u32 target,u32 menu,const char*t,u32 sel,int tag,int on,flo
  u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)"bigFont.fnt",0,0,(u32)&o);
  G(_ZN7cocos2d13CCLabelBMFont14setAnchorPointERKNS_7CCPointE,l,(u32)&an);G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(ls/sc));
  VCALL(tog,0xf0,l,1);setpos(l,36.f,15.5f);return tog;}
-static void ids_of_selection(u32 ui){nfilt=0;u32 s[512];int n=selected(ui,s,512);
- for(int i=0;i<n&&nfilt<32;i++){u32 k=obj_key(s[i]);int j=0;while(j<nfilt&&filt[j]!=k)j++;if(j==nfilt)filt[nfilt++]=k;}}
+static int ids_into(u32 ui,u32*ids){int m=0;u32 s[512];int n=selected(ui,s,512);
+ for(int i=0;i<n&&m<32;i++){u32 k=obj_key(s[i]);int j=0;while(j<m&&ids[j]!=k)j++;if(j==m)ids[m++]=k;}return m;}
+static void ids_of_selection(u32 ui){nfilt=ids_into(ui,filt);}
 static void mode_set(int m){sel_mode=m;for(int i=0;i<3;i++)if(mode_tog[i])G(_ZN17CCMenuItemToggler6toggleEb,mode_tog[i],i==m);}
 /* the toggler flips itself after this returns: the tapped one is set off here, so it ends up on */
 CB(cb_mode){u32 ui=SELF;int m=G(_ZN7cocos2d6CCNode6getTagEv,SENDER);
@@ -230,7 +233,7 @@ CB(cb_mode){u32 ui=SELF;int m=G(_ZN7cocos2d6CCNode6getTagEv,SENDER);
  mode_set(m);G(_ZN17CCMenuItemToggler6toggleEb,SENDER,0);G(_ZN8EditorUI11deselectAllEv,ui);}CB_END
 /* delete through the game's Delete Selected, so it can be undone */
 static u32 del_ui;static int del_kind;
-static void del_pick(u32 o,void*x){(void)x;if(del_kind==0?obj_key(o)==31:in_filt(o))G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,SELECTED(del_ui),o);}
+static void del_pick(u32 o,void*x){(void)x;if(del_kind==0?obj_key(o)==31:in_ids(o,filt,nfilt))G(_ZN7cocos2d7CCArray9addObjectEPNS_8CCObjectE,SELECTED(del_ui),o);}
 CB(cb_delete){u32 ui=SELF;int t=G(_ZN7cocos2d6CCNode6getTagEv,SENDER);u32 keep[32];int nk=nfilt;memcpy(keep,filt,sizeof keep);
  if(t==1){ids_of_selection(ui);if(!nfilt){memcpy(filt,keep,sizeof keep);nfilt=nk;return;}}
  G(_ZN8EditorUI11deselectAllEv,ui);del_ui=ui;del_kind=t;each_object(lel_,del_pick,0);
@@ -316,7 +319,7 @@ HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;
 static void merge_pages(void);static u32 fine_btn[4];
 static u32 bg_spr;static int lel_initing;
 HOOK(_ZN7cocos2d8CCSprite6createEPKc){u32 r=ORIG();if(lel_initing&&!bg_spr)bg_spr=r;RET(r);}HOOK_END
-HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0;sel_mode=0;memset(fine_btn,0,sizeof fine_btn);bg_spr=0;lel_initing=1;u32 r=ORIG();lel_initing=0;if(r&255)merge_pages();RET(r);}HOOK_END
+HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0;sel_mode=0;pf_on=0;npfilt=0;memset(fine_btn,0,sizeof fine_btn);bg_spr=0;lel_initing=1;u32 r=ORIG();lel_initing=0;if(r&255)merge_pages();RET(r);}HOOK_END
 
 /* Edit tab: four more move buttons, which the button bar puts on the page after AlterFive's rotate buttons */
 static u32 move_ui;
@@ -478,9 +481,9 @@ static void merge_pages(void){if(!fine_btn[0])return;
  G(_ZN15BoomScrollLayer10updateDotsEv,bs);PLOG("edit pages: merged into 3\n");}
 
 /* objects outside the current layer, or not matching the select filter, cannot be picked */
-HOOK(_ZN16LevelEditorLayer13objectsInRectEN7cocos2d6CCRectE){u32 a=ORIG();if(ed_layer<0&&!sel_mode)RET(a);
+HOOK(_ZN16LevelEditorLayer13objectsInRectEN7cocos2d6CCRectE){u32 a=ORIG();if(ed_layer<0&&!sel_mode&&!pf_on)RET(a);
  for(u32 i=cnt(a);i-->0;)if(!passes(at(a,i)))G(_ZN7cocos2d7CCArray19removeObjectAtIndexEjb,a,i,1);RET(a);}HOOK_END
-HOOK(_ZN16LevelEditorLayer16objectAtPositionEN7cocos2d7CCPointE){if(ed_layer<0&&!sel_mode)RET(ORIG());
+HOOK(_ZN16LevelEditorLayer16objectAtPositionEN7cocos2d7CCPointE){if(ed_layer<0&&!sel_mode&&!pf_on)RET(ORIG());
  u32 l=ARG(0),p=ARG(1);PRect rc;memset(&rc,0,sizeof rc);G(_ZN7cocos2d6CCRectC1Effff,(u32)&rc,M32(p+0x18),M32(p+0x1c),0,0);
  u32 a=G(_ZN16LevelEditorLayer13objectsInRectEN7cocos2d6CCRectE,l,(u32)&rc);RET(cnt(a)?at(a,0):0);}HOOK_END
 HOOK(_ZN16LevelEditorLayer19addObjectFromStringESs){u32 l=layer_in((const char*)(uintptr_t)M32(ARG(1)));u32 o=ORIG();
@@ -664,11 +667,14 @@ HOOK(_ZN14LevelToolsHook12urlForAudioHEi)SONG4_BODY(url)HOOK_END
 HOOK(_ZN14LevelToolsHook15artistForAudioHEi){int i=(int)ARG(0);if(S4(i))RET((u32)song4[i-SONG4_FIRST].artist);RET(ORIG());}HOOK_END
 HOOK(_ZN14LevelToolsHook14nameForArtistHEi)ART4_BODY(name)HOOK_END
 HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(url)HOOK_END
-/* LevelSettingsLayer::selectSong / audioNext and SongsLayer::customSetup in v1.4's armeabi-v7a libgame.so: the extension
-   sets these to 56 / 57 when it loads; one more each for the ten songs. Thumb "cmp/movs rN, #imm": the low byte is imm. */
-void plus_song_limits(u32 base){static const struct{u32 off;u8 op,from,to;}p[4]={{0x145820,0x29,0x38,0x42},{0x145824,0x21,0x38,0x42},{0x14586c,0x28,0x38,0x42},{0x166df6,0x2d,0x39,0x43}};
- for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||b[0]!=p[i].from){PLOG("song limit %d not as expected (%02x%02x): songs 58-67 off\n",i,b[1],b[0]);return;}}
- for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,p[i].to);}}
+/* LevelSettingsLayer::selectSong / audioNext and SongsLayer::customSetup in the armeabi-v7a libgame.so: the game's own
+   11 / 12, which v1.4's extension sets to 56 / 57 when it loads (v1.4.1's registers that but no longer applies it, so all
+   of AlterFive's songs were missing); 66 / 67 here for all of them and the ten new ones, from either, or 56 / 57 when the
+   new ones are off.
+   Thumb "cmp/movs rN, #imm": the low byte is imm. */
+void plus_song_limits(u32 base,int new4){static const struct{u32 off;u8 op,from,game,to;}p[4]={{0x145820,0x29,0x38,0x0b,0x42},{0x145824,0x21,0x38,0x0b,0x42},{0x14586c,0x28,0x38,0x0b,0x42},{0x166df6,0x2d,0x39,0x0c,0x43}};
+ for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||(b[0]!=p[i].from&&b[0]!=p[i].game)){PLOG("song limit %d not as expected (%02x%02x): songs past 12 off\n",i,b[1],b[0]);return;}}
+ for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,new4?p[i].to:p[i].from);}}
 /* the editor keeps objects above the ground: EditorUI::onCreateObject puts them no lower than y 105, and v1.4's own
    EditorUI::moveObject (its first instructions jump there) no lower than 91. Down to the bottom of the grid instead, six
    cells under the ground (y -90): -75 and -89. The camera (EditorUI::constrainGameLayerPosition) stops with the level's

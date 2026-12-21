@@ -64,13 +64,13 @@ Editor: the pause menu
     Show Hitboxes: shows what kills you (red), what you stand on (blue) and the rest (green).
     Show Grid: turn the editor grid off or on. The start line, ground line and music lines stay.
     Preview Animations: spins saws and rotating decorations, as when playing. Saving keeps their rotation.
-    All five are remembered after the game is closed.
+    Those five are remembered after the game is closed.
+    Select Filter: tick it with objects selected, and only objects with the same IDs can be selected
+      (by Select All or by tapping) until it is unticked. Separate from the Delete tab's Selected Object Only.
   Gray buttons (right):
     Select All, Select All Left, Select All Right: selects every object, or those left / right of the
       middle of the screen (only the kinds allowed in the Delete tab, see below).
     Align X, Align Y: spreads the selected objects evenly between the outermost two, across or up.
-    Filter: what Select All and taps can select, the same choice as in the Delete tab: Any Object, Details
-      (decoration only) or Selected (objects with the IDs selected when it was chosen). Tap to go to the next.
 Editor: Delete tab:
   Delete Selected (the game's own), Delete Start Pos: every Start Pos in the level,
   Delete Same Object: every object with the same ID as the ones selected. All can be undone.
