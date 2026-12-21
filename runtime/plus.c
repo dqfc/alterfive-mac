@@ -363,10 +363,10 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
 #else
 #define TUT_BOX 0x1cc
 #endif
-#ifdef PLUS_IOS
-#define PLUS_TITLE "AlterFive GDPS v1.4 Plus"     /* the iOS tweak goes on AlterFive's iOS v1.4 */
+#if defined(PLUS_IOS)||!defined(AF_RELEASE)
+#define PLUS_TITLE "AlterFive GDPS v1.4"     /* the iOS tweak goes on AlterFive's iOS v1.4 and is not in the releases */
 #else
-#define PLUS_TITLE "AlterFive GDPS v1.4.1 Plus"
+#define PLUS_TITLE "AlterFive GDPS " AF_RELEASE   /* the release's number (release.txt) */
 #endif
 #ifndef PLUS_IOS
 /* ---- Check for updates: a button left of Next on that page. latest.txt in the public dqfc/alterfive-mac repository holds the
