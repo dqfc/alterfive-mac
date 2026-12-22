@@ -41,6 +41,8 @@ void f_50146f14(CPU*);
 #define ORIG__ZN16LevelEditorLayer4initEP11GJGameLevel f_50146f14
 void f_5017393c(CPU*);
 #define ORIG__ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_ f_5017393c
+void f_501b4f1c(CPU*);
+#define ORIG__ZN7cocos2d11CCFileUtils11getFileDataEPKcS2_Pm f_501b4f1c
 void f_50174304(CPU*);
 #define ORIG__ZN7cocos2d13ccDrawColor4BEhhhh f_50174304
 void f_501bbb2e(CPU*);

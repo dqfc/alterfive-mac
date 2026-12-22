@@ -66,7 +66,8 @@ Editor: the pause menu
     Preview Animations: spins saws and rotating decorations, as when playing. Saving keeps their rotation.
     Those five are remembered after the game is closed.
     Select Filter: tick it with objects selected, and only objects with the same IDs can be selected
-      (by Select All or by tapping) until it is unticked. Separate from the Delete tab's Selected Object Only.
+      (by Select All or by tapping) until it is unticked. Ticked with nothing selected, the first objects you
+      select set its IDs. Separate from the Delete tab's Selected Object Only.
   Gray buttons (right):
     Select All, Select All Left, Select All Right: selects every object, or those left / right of the
       middle of the screen (only the kinds allowed in the Delete tab, see below).

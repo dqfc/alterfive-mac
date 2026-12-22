@@ -48,7 +48,7 @@ static int sel_mode;static u32 filt[32];static int nfilt;static u32 mode_tog[3];
 static int pf_on;static u32 pfilt[32];static int npfilt;
 static int on_layer(u32 o){return ed_layer<0||(int)(obj_data(o)&0xffff)==ed_layer;}
 static int in_ids(u32 o,const u32*ids,int n){u32 k=obj_key(o);for(int i=0;i<n;i++)if(ids[i]==k)return 1;return 0;}
-static int passes(u32 o){if(!on_layer(o))return 0;if(pf_on&&!in_ids(o,pfilt,npfilt))return 0;
+static int passes(u32 o){if(!on_layer(o))return 0;if(pf_on&&npfilt&&!in_ids(o,pfilt,npfilt))return 0;
  if(sel_mode==1)return G(_ZNK10GameObject7getTypeEv,o)==7;if(sel_mode==2)return in_ids(o,filt,nfilt);return 1;}
 static void obj_fade(u32 o,void*x){(void)x;u32 d=obj_data(o);int off=!on_layer(o);if(off==(int)(d>>24&1))return;
  u32 keep=d&KEEP_BITS;
@@ -167,11 +167,11 @@ static void new_check(u32 layer,u32 menu,const char*t,u32 sel,int on,float y,flo
  G(_ZN7cocos2d13CCLabelBMFont14setAnchorPointERKNS_7CCPointE,l,(u32)&an);G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(ls));VCALL(layer,0xf0,l,0);
  check_row(layer,menu,tog,l,y);}
 static int ids_into(u32 ui,u32*ids);
-/* Select Filter: ticking it takes the IDs of what is selected (with nothing selected it stays off). The toggler flips itself
-   after this returns: when it has to stay off it is set on here first */
-CB(cb_pfilt){u32 ui=SELF;if(pf_on){pf_on=0;return;}
- npfilt=ids_into(ui,pfilt);if(!npfilt){G(_ZN17CCMenuItemToggler6toggleEb,SENDER,1);return;}
- pf_on=1;G(_ZN8EditorUI11deselectAllEv,ui);}CB_END
+/* Select Filter: ticking it takes the IDs of what is selected. Ticked with nothing selected, it waits: anything can be
+   selected, and the IDs of the first selection become its filter (pf_wait, every frame) */
+CB(cb_pfilt){u32 ui=SELF;if(pf_on){pf_on=0;npfilt=0;return;}
+ pf_on=1;npfilt=ids_into(ui,pfilt);if(npfilt)G(_ZN8EditorUI11deselectAllEv,ui);}CB_END
+static void pf_wait(void){if(pf_on&&!npfilt&&ui_)npfilt=ids_into(ui_,pfilt);}
 HOOK(_ZN16EditorPauseLayer11customSetupEv){u32 self=ARG(0),r=ORIG();if(!ui_||!lel_)RET(r);
  PPt z=winsize();
  /* v1.4's checkboxes: a menu of two togglers (Preview Mode above Enable Ground) and two labels on the layer */
@@ -375,13 +375,16 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
 /* ---- Check for updates: a button left of Next on that page. latest.txt in the public dqfc/alterfive-mac repository holds the
    version of the builds in its latest release, as AF_VERSION spells it ("bf1e17e2 2026-12-21"; windows-port/publish.sh writes
    it). A different one that is not older than this build is an update: its file for this platform is downloaded and put in
-   by the game itself (plus_update_get: desktop unpacks it and restarts, Android opens the system's installer with it), with
-   the browser as the way out when that fails. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's
+   by the game itself (plus_update_get: it is unpacked and the game restarts; on Android it is the update zip, whose files
+   go to the app's own storage, android-plus/files.h), with the browser as the way out when that fails. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's
    button menu. */
+#ifndef UPD_LIST   /* a test build points these at a server of its own (android-plus/build.sh's AF_TEST_CFLAGS) */
 #define UPD_LIST "https://raw.githubusercontent.com/dqfc/alterfive-mac/main/latest.txt"
 #define UPD_DL "https://github.com/dqfc/alterfive-mac/releases/latest/download/"
-#if defined(PLUS_ANDROID)   /* one APK per app ID: publish.sh uploads both */
-#define UPD_FILE (strcmp(plus_app_id(),"com.robtopx.geometryjump")?"AlterFive-GDPS-Plus.apk":"AlterFive-GDPS-Plus-robtopx.apk")
+#define UPD_PAGE "https://github.com/dqfc/alterfive-mac/releases/latest"
+#endif
+#if defined(PLUS_ANDROID)   /* the same for both app IDs: android-plus/build.sh makes it, publish.sh uploads it */
+#define UPD_FILE "AlterFive-GDPS-Android-update.zip"
 #elif defined(__APPLE__)
 #define UPD_FILE "AlterFiveGDPS-Mac.dmg"
 #else
@@ -394,7 +397,7 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
 static volatile int upd_state;   /* 0 not asked, 1 asking, 2 answer in upd_buf, 3 no answer */
 static char upd_buf[256];
 static char upd_msg[160];
-static volatile int inst_state,inst_pct;   /* the update's download: 0 none, 1 under way, 2 ready, 3 failed */
+static volatile int inst_state,inst_pct;   /* the update's download: 0 none, 1 under way, 2 ready, 3 failed, 4 needs a new APK */
 static char inst_url[256];
 /* "<id> <yyyy-mm-dd>": the date's place, or 0 when it is not that */
 static const char*ver_date(const char*v){const char*d=strchr(v,' ');if(!d||d==v)return 0;d++;
@@ -407,6 +410,17 @@ static void upd_answer(void){char*s=upd_buf;while(*s==' '||*s=='\t'||*s=='\r'||*
  if(ld&&strcmp(rd,ld)<0){snprintf(upd_msg,sizeof upd_msg,"This build is newer than the release");return;}
  snprintf(upd_msg,sizeof upd_msg,"New version (%s): downloading...",rd);snprintf(inst_url,sizeof inst_url,"%s%s",UPD_DL,UPD_FILE);
  inst_state=1;plus_update_get(inst_url,&inst_state,&inst_pct);}
+#ifdef PLUS_ANDROID
+/* an image the update brought (android-plus/loader.c) is read in place of the APK's. The game frees what this returns with
+   delete[]: it comes from the game's new[] */
+int plus_asset_file(const char*,char*,int);int open(const char*,int,...);int read(int,void*,size_t);int close(int);int lseek(int,int,int);
+HOOK(_ZN7cocos2d11CCFileUtils11getFileDataEPKcS2_Pm){char p[400];const char*n=(const char*)(uintptr_t)ARG(1);u32 szp=ARG(3);
+ if(!plus_asset_file(n,p,sizeof p))RET(ORIG());
+ int f=open(p,0),len=f>=0?lseek(f,0,2):-1;u32 b=len>0&&lseek(f,0,0)==0?G(_Znaj,(u32)len):0;int got=0;
+ while(b&&got<len){int k=read(f,(void*)(uintptr_t)(b+got),(size_t)(len-got));if(k<=0)break;got+=k;}if(f>=0)close(f);
+ if(!b||got!=len){PLOG("update image %s not read: the APK's\n",p);RET(ORIG());}   /* (a short read leaks the buffer: never seen) */
+ if(szp)M32(szp)=(u32)len;RET(b);}HOOK_END
+#endif
 static void open_url(const char*u){G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)u);}
 /* every frame on the answer's label until the answer is there */
 static PPt size_of(u32 n);
@@ -414,13 +428,9 @@ static void upd_text(u32 l,const char*t){G(_ZN7cocos2d13CCLabelBMFont9setStringE
 CB(upd_tick){if(upd_state>=2){upd_answer();upd_state=0;upd_text(SELF,upd_msg);}
  if(inst_state==1){plus_update_poll();static int last=-2;if(inst_state==1&&inst_pct!=last){last=inst_pct;char t[80];
   if(inst_pct>=0)snprintf(t,sizeof t,"Downloading the update: %d%%",inst_pct);else snprintf(t,sizeof t,inst_pct==-2?"Installing the update...":"Downloading the update...");upd_text(SELF,t);}}
- if(inst_state==2){inst_state=0;
-#ifdef PLUS_ANDROID
-  upd_text(SELF,"Downloaded: install it in the window that opened");
-#else
-  upd_text(SELF,"Updated: restarting...");plus_update_restart();
-#endif
- }else if(inst_state==3){inst_state=0;upd_text(SELF,"Could not install it here: opened in your browser");open_url(inst_url);}
+ if(inst_state==2){inst_state=0;upd_text(SELF,"Updated: restarting...");plus_update_restart();}
+ else if(inst_state==4){inst_state=0;upd_text(SELF,"This update needs a new APK: opened in your browser");open_url(UPD_PAGE);}
+ else if(inst_state==3){inst_state=0;upd_text(SELF,"Could not install it here: opened in your browser");open_url(inst_url);}
  if(upd_state==1||inst_state==1)return;G(_ZN7cocos2d6CCNode10unscheduleEMNS_8CCObjectEFvfE,SELF,SEL(upd_tick),0);}CB_END
 CB(cb_update){u32 self=SELF;G(_ZN7cocos2d6CCNode16removeChildByTagEib,self,UPD_TAG,1);
  PPt w=winsize(),o=pt(0,0);u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)"Checking for updates...",(u32)"bigFont.fnt",0,1,(u32)&o);if(!l)return;
@@ -627,7 +637,7 @@ CB(ovl_draw){if(!lel_)return;
  if(dbg_frames++%120==0){View w=view_of(SELF);DBG("overlay frame %d: view %d..%d x %d..%d, hitboxes %d, last %d drawn of %d\n",dbg_frames,(int)w.x0,(int)w.x1,(int)w.y0,(int)w.y1,show_hit,dbg_hits,dbg_objs);}
  dbg_hits=dbg_objs=0;
 #endif
- ground_update();preview_update();if(anim_pending){anim_set(1);if(anim_n||++anim_tries>120)anim_pending=0;}   /* until the level's objects are there (iOS: some frames after the first) */preview_check_update();sp_popup_update();View v=view_of(SELF);
+ ground_update();preview_update();if(anim_pending){anim_set(1);if(anim_n||++anim_tries>120)anim_pending=0;}   /* until the level's objects are there (iOS: some frames after the first) */preview_check_update();pf_wait();sp_popup_update();View v=view_of(SELF);
  draw_portals(&v);
  if(show_hit){GL_LINE_WIDTH(1.5f);each_object(lel_,hit_one,&v);}
  rgba(255,255,255,255);GL_LINE_WIDTH(1.f);}CB_END
