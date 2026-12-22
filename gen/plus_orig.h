@@ -13,6 +13,8 @@ void f_5081b874(CPU*);
 #define ORIG__ZN10LevelTools14artistForAudioEi f_5081b874
 void f_5081b330(CPU*);
 #define ORIG__ZN10LevelTools14ngURLForArtistEi f_5081b330
+void f_5013975c(CPU*);
+#define ORIG__ZN10LevelTools14ytURLForArtistEi f_5013975c
 void f_5081b670(CPU*);
 #define ORIG__ZN10LevelTools16getAudioFileNameEi f_5081b670
 void f_5014550c(CPU*);
@@ -53,5 +55,7 @@ void f_501483d8(CPU*);
 #define ORIG__ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE f_501483d8
 void f_5014b1c4(CPU*);
 #define ORIG__ZN8EditorUI4initEP16LevelEditorLayer f_5014b1c4
+void f_50108154(CPU*);
+#define ORIG__ZN8GameCell7onTouchEv f_50108154
 void f_501314cc(CPU*);
 #define ORIG__ZN9PlayLayer22createObjectsFromSetupESs f_501314cc

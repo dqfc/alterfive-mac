@@ -148,12 +148,13 @@ static int is_class(u32 n,const char*c){const char*k=class_of(n);return k&&strst
 #define PB_BDY 26.5f
 #define PB_TW 27.f      /* room for the text on a button */
 #define PB_TH 15.f
-/* the gray button: AF_pauseBtn.png (34 x 22 points) with its text scaled to fit */
+/* the gray button: AF_pauseBtn_001.png of AF_GameSheet (34 x 22 points; extra-assets/sheet.py) with its text scaled to fit */
 static u32 gray_lbl;   /* the label of the last one made */
 static void gray_fit(u32 l){PPt c;memset(&c,0,sizeof c);CALLF(M32(M32(l)+0x84),(u32)&c,l);float k=0.5f;
  if(c.x*k>PB_TW)k=PB_TW/c.x;if(c.y*k>PB_TH)k=PB_TH/c.y;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
 static u32 gray_btn(u32 menu,const char*t,u32 sel,int tag,float x,float y){PPt o=pt(0,0);
- u32 sp=G(_ZN7cocos2d8CCSprite6createEPKc,(u32)"AF_pauseBtn.png");if(!sp)return 0;
+ u32 fr=(u32)"AF_pauseBtn_001.png",fc=G(_ZN7cocos2d18CCSpriteFrameCache22sharedSpriteFrameCacheEv);if(!G(_ZN7cocos2d18CCSpriteFrameCache17spriteFrameByNameEPKc,fc,fr))return 0;
+ u32 sp=G(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc,fr);if(!sp)return 0;
  u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)"bigFont.fnt",0,1,(u32)&o);
  gray_fit(l);gray_lbl=l;VCALL(sp,0xf0,l,1);setpos(l,17.f,11.5f);
  u32 it=G(_ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,sp,0,ui_,sel,0);if(!it)return 0;
@@ -318,7 +319,14 @@ HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;
  RET(r);}HOOK_END
 static void merge_pages(void);static u32 fine_btn[4];
 static u32 bg_spr;static int lel_initing;
-HOOK(_ZN7cocos2d8CCSprite6createEPKc){u32 r=ORIG();if(lel_initing&&!bg_spr)bg_spr=r;RET(r);}HOOK_END
+/* images AF_GameSheet has (extra-assets/sheet.py's LOOSE): the game still asks for them by file name. Until the sheet is loaded
+   (the loading screen's bar) the file itself is used */
+static const char*const sheet_imgs[]={"slidergroove.png","slidergroove_02.png","sliderthumb.png","sliderthumbsel.png","GJ_moveBtn.png","GJ_moveSBtn.png","smallDot.png"};
+static int in_sheet(u32 name){const char*n=(const char*)(uintptr_t)name;if(!n)return 0;
+ for(unsigned i=0;i<sizeof sheet_imgs/sizeof*sheet_imgs;i++)if(!strcmp(n,sheet_imgs[i]))
+  return G(_ZN7cocos2d18CCSpriteFrameCache17spriteFrameByNameEPKc,G(_ZN7cocos2d18CCSpriteFrameCache22sharedSpriteFrameCacheEv),name)!=0;
+ return 0;}
+HOOK(_ZN7cocos2d8CCSprite6createEPKc){if(in_sheet(ARG(0)))RET(G(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc,ARG(0)));u32 r=ORIG();if(lel_initing&&!bg_spr)bg_spr=r;RET(r);}HOOK_END
 HOOK(_ZN16LevelEditorLayer4initEP11GJGameLevel){ed_layer=-1;ed_pasting=0;nfilt=0;sel_mode=0;pf_on=0;npfilt=0;memset(fine_btn,0,sizeof fine_btn);bg_spr=0;lel_initing=1;u32 r=ORIG();lel_initing=0;if(r&255)merge_pages();RET(r);}HOOK_END
 
 /* Edit tab: four more move buttons, which the button bar puts on the page after AlterFive's rotate buttons */
@@ -328,7 +336,7 @@ HOOK(_ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE){u32 arr=ARG(0);
  if(move_ui&&arr){
 #ifdef PLUS_IOS
   static const char*const fr[4]={"edit_upBtn_001.png","edit_downBtn_001.png","edit_leftBtn_001.png","edit_rightBtn_001.png"};
-#else   /* v1.4.1's AF_Gamesheet has smaller arrows for them */
+#else   /* AlterFive's sheet has smaller arrows for them */
   static const char*const fr[4]={"edit_upBtnTiny_001.png","edit_downBtnTiny_001.png","edit_leftBtnTiny_001.png","edit_rightBtnTiny_001.png"};
 #endif
   for(int i=0;i<4;i++){u32 it=G(_ZN8EditorUI15getSpriteButtonEPKcMN7cocos2d8CCObjectEFvPS3_EPNS2_6CCMenuEf,move_ui,(u32)fr[i],SEL(cb_step),0,0,f2u(0.9f));
@@ -422,6 +430,11 @@ HOOK(_ZN7cocos2d11CCFileUtils11getFileDataEPKcS2_Pm){char p[400];const char*n=(c
  if(szp)M32(szp)=(u32)len;RET(b);}HOOK_END
 #endif
 static void open_url(const char*u){G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)u);}
+/* More Games: the Video Game picture (promo_mu, extra-assets) opens AlterFive's Discord. This is all the game's function does */
+#ifndef PLUS_IOS
+HOOK(_ZN8GameCell7onTouchEv){const char*u=(const char*)(uintptr_t)M32(ARG(0)+0x184);
+ open_url(u&&strstr(u,"robtopgames.com/download/mu")?"https://discord.gg/NYBZ6As2B6":u);RET(0);}HOOK_END
+#endif
 /* every frame on the answer's label until the answer is there */
 static PPt size_of(u32 n);
 static void upd_text(u32 l,const char*t){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,l,(u32)t);float w=size_of(l).x,k=.45f;if(w*k>360)k=360/w;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
@@ -500,8 +513,9 @@ HOOK(_ZN16LevelEditorLayer19addObjectFromStringESs){u32 l=layer_in((const char*)
  if(o){obj_put(o,ed_pasting&&ed_layer>=0?(u32)ed_layer|(l&(PREVIEW_BIT|DISABLED_BIT)):(u32)l);obj_fade(o,0);}RET(o);}HOOK_END
 HOOK(_ZN16LevelEditorLayer23createObjectsFromStringESs){ed_pasting=1;u32 r=ORIG();ed_pasting=0;RET(r);}HOOK_END
 HOOK(_ZN16LevelEditorLayer12createObjectEPKcN7cocos2d7CCPointE){u32 o=ORIG();if(o)obj_put(o,ed_layer<0?0:ed_layer);RET(o);}HOOK_END
-HOOK(_ZN16LevelEditorLayer14undoLastActionEv){u32 l=ARG(0),r=ORIG();fade_all(l);RET(r);}HOOK_END
-HOOK(_ZN16LevelEditorLayer14redoLastActionEv){u32 l=ARG(0),r=ORIG();fade_all(l);RET(r);}HOOK_END
+static int paint_dirty;   /* undo or redo brought objects back, maybe with colors from before Preview Mode was turned off */
+HOOK(_ZN16LevelEditorLayer14undoLastActionEv){u32 l=ARG(0),r=ORIG();paint_dirty=1;fade_all(l);RET(r);}HOOK_END
+HOOK(_ZN16LevelEditorLayer14redoLastActionEv){u32 l=ARG(0),r=ORIG();paint_dirty=1;fade_all(l);RET(r);}HOOK_END
 /* the save string: key 20 for the layer; a spinning saw is saved at the rotation it had before it started */
 /* std::string::append(const char*), not exported: its address is found per library */
 #ifdef PLUS_DESKTOP
@@ -594,26 +608,26 @@ static void ground_update(void){
   if(gw<1)gw=w;x=floorf(v.x0/gw)*gw;need=(int)ceilf((v.x1-x)/w);if(need<1)need=1;if(need>NGROUND)need=NGROUND;
   while(nground<need){u32 g=make_ground(gl);if(!g)break;grounds[nground++]=g;}}
  for(int i=0;i<nground;i++){int vis=i<need;G(_ZN7cocos2d6CCNode10setVisibleEb,grounds[i],vis);if(vis)setpos(grounds[i],x+i*w,0);}}
-/* Preview Mode (bit 2 of the level layer's tag, v1.4's checkbox): the background and the ground in the level's colors,
+/* Preview Mode (bit 2 of the level layer's tag, v1.4's checkbox): the background, the ground and the objects in the level's colors,
    the start colors changed by the BG (29) and G (30) color triggers left of the middle of the view, as when playing.
    While the editor's music plays, its line (v1.4's Play button, tag MUSIC_LINE on the game layer, moving at the player's
    311.58 units a second) takes the place of the middle of the view, and each trigger it has passed fades its color in over
    the trigger's duration, from wherever the color was, as when playing. */
 #ifdef PLUS_IOS
-#define COL3(f,o) ({u8 _c[4]={0,0,0,0};CALLF(SYM(f),(u32)(uintptr_t)_c,(o));(u32)_c[0]|(u32)_c[1]<<8|(u32)_c[2]<<16;})   /* iOS: a 3-byte struct comes back through a pointer */
+#define COL3(f,...) ({u8 _c[4]={0,0,0,0};CALLF(SYM(f),(u32)(uintptr_t)_c,__VA_ARGS__);(u32)_c[0]|(u32)_c[1]<<8|(u32)_c[2]<<16;})   /* iOS: a 3-byte struct comes back through a pointer */
 #define TINT_DUR(o) 0.f   /* iOS: GameObject::getTintDuration has no address in the map yet, so the colors change at once */
 #else
-#define COL3(f,o) G(f,(o))
+#define COL3(f,...) G(f,__VA_ARGS__)
 #define TINT_DUR(o) u2f(G(_ZNK10GameObject15getTintDurationEv,(o)))
 #endif
 #define MUSIC_LINE 0x7a10
 #define PLAYER_SPEED 311.58f
 #define TINT_MAX 4096
 typedef struct{float x,len;u32 c;}Trig;
-typedef struct{float cx;int fade,n[2];Trig t[2][TINT_MAX];}Tint;   /* [0] BG triggers, [1] G triggers, left of cx */
+typedef struct{float cx;int fade,n[3];Trig t[3][TINT_MAX];}Tint;   /* [0] BG triggers, [1] G triggers, [2] Obj triggers, left of cx */
 static Tint tint;
-static void tint_one(u32 o,void*x){Tint*t=x;u32 k=obj_key(o);if(k!=29&&k!=30)return;float ox=px(o);if(ox>t->cx)return;
- int ch=k==30;if(t->n[ch]>=TINT_MAX)return;Trig*r=&t->t[ch][t->n[ch]++];r->x=ox;r->c=COL3(_ZNK10GameObject12getTintColorEv,o);
+static void tint_one(u32 o,void*x){Tint*t=x;u32 k=obj_key(o);if(k!=29&&k!=30&&k!=105)return;float ox=px(o);if(ox>t->cx)return;
+ int ch=k==105?2:k==30;if(t->n[ch]>=TINT_MAX)return;Trig*r=&t->t[ch][t->n[ch]++];r->x=ox;r->c=COL3(_ZNK10GameObject12getTintColorEv,o);
  r->len=t->fade?TINT_DUR(o)*PLAYER_SPEED:0;}
 static int by_trig_x(const void*a,const void*b){float x=((const Trig*)a)->x,y=((const Trig*)b)->x;return x<y?-1:x>y;}
 static u32 mix_rgb(u32 a,u32 b,float k){u32 r=0;for(int s=0;s<24;s+=8){float p=a>>s&255,q=b>>s&255;r|=(u32)(p+(q-p)*k+0.5f)<<s;}return r;}
@@ -622,14 +636,61 @@ static u32 tint_at(Trig*t,int n,u32 start,float x){qsort(t,n,sizeof*t,by_trig_x)
  for(int i=0;i<=n;i++){float at=i<n?t[i].x:x,k=len>0?(at-x0)/len:1;u32 c=k>=1?to:mix_rgb(from,to,k<0?0:k);if(i==n)return c;
   from=c;to=t[i].c;x0=t[i].x;len=t[i].len;}return to;}
 static void set_rgb(u32 spr,u32 c){u8 b[4]={c&255,(c>>8)&255,(c>>16)&255,0};G(_ZN7cocos2d8CCSprite8setColorERKNS_10_ccColor3BE,spr,(u32)b);}
+#ifndef PLUS_IOS   /* iOS: these GameObject functions have no address in the map yet */
+/* Preview Mode on the objects, as PlayLayer does it: those the Obj trigger (105) tints get its color (white before the
+   first), and the glowing ones are drawn adding their light, from a batch of their own behind the others, in the player's
+   first or second color. Selected objects keep the editor's green. */
+#define ADD_BATCH 0x7a11
+#define SEL_GREEN 0x00ff00u
+typedef struct{int on;u32 main,add,obj,p1,p2;}Paint;
+/* Objects are drawn in the order of the batch's list. The glowing ones come back at the end of it, so each object's place from
+   before is kept (by address: one deleted meanwhile is only never found) and the batch is sorted by it once they are back */
+#define PLACES 65536
+static struct{u32 o,at;}places[PLACES];static int nplaces,moved;
+static u32 place_slot(u32 o){u32 h=o*2654435761u>>16;while(places[h].o&&places[h].o!=o)h=(h+1)%PLACES;return h;}
+static void places_keep(u32 batch){memset(places,0,sizeof places);nplaces=0;u32 ch=G(_ZN7cocos2d6CCNode11getChildrenEv,batch),n=cnt(ch);
+ for(u32 i=0;i<n&&nplaces<PLACES*3/4;i++){u32 o=at(ch,i),h=place_slot(o);if(!places[h].o)nplaces++;places[h].o=o;places[h].at=i;}}
+static void places_restore(u32 batch){u32 ch=G(_ZN7cocos2d6CCNode11getChildrenEv,batch),n=cnt(ch);
+ for(u32 i=0;i<n;i++){u32 o=at(ch,i),h=place_slot(o);G(_ZN7cocos2d6CCNode17setOrderOfArrivalEi,o,places[h].o?places[h].at:PLACES+i);}}   /* new ones after the others; moving marked the batch to be sorted */
+static u32 player_color(u32 gm,u32 idx){return COL3(_ZN11GameManager11colorForIdxEi,gm,idx)&0xffffff;}
+/* seen only in the editor: enter effects, triggers and the Start Pos */
+static int editor_only(u32 o){u32 k=obj_key(o);return (k>=22&&k<=33)||(k>=55&&k<=59)||k==104||k==105;}
+static void paint_one(u32 o,void*x){const Paint*p=x;u32 c;
+ if(G(_ZNK10GameObject16getBlendAdditiveEv,o)&255){u32 from=p->on?p->main:p->add,to=p->on?p->add:p->main;
+  if(from&&to&&G(_ZN7cocos2d6CCNode9getParentEv,o)==from){G(_ZN7cocos2d6CCNode26removeFromParentAndCleanupEb,o,0);VCALL(to,0xec,o);moved++;}
+  if(G(_ZNK10GameObject17getUsePlayerColorEv,o)&255)c=p->p1;else if(G(_ZNK10GameObject18getUsePlayerColor2Ev,o)&255)c=p->p2;else return;}
+ else if((G(_ZNK10GameObject15getIsTintObjectEv,o)&255)&&!editor_only(o))c=p->obj;
+ else return;
+ if(!p->on)c=0xffffff;else if(c==SEL_GREEN)c=0x01ff00;   /* that very green would count as selected */
+ const u8*b=(const u8*)(uintptr_t)G(_ZN7cocos2d8CCSprite8getColorEv,o);u32 now=b[0]|b[1]<<8|b[2]<<16;
+ if(now!=SEL_GREEN&&now!=c)G(_ZN10GameObject14setObjectColorEN7cocos2d10_ccColor3BE,o,c);}
+static void paint_objects(u32 gl,int on,u32 obj){
+ static int was;static u32 for_lel;if(for_lel!=lel_){for_lel=lel_;was=0;paint_dirty=0;}
+ if(!on&&!was&&!paint_dirty)return;
+ Paint p={on,M32(lel_+0x140),G(_ZN7cocos2d6CCNode13getChildByTagEi,gl,ADD_BATCH),obj&0xffffff,0xffffff,0xffffff};
+ if(on&&!p.add&&p.main){u32 tex=G(_ZN7cocos2d17CCSpriteBatchNode10getTextureEv,p.main);p.add=tex?G(_ZN7cocos2d17CCSpriteBatchNode6createEPNS_11CCTexture2DEj,tex,29):0;
+  if(p.add){G(_ZN7cocos2d17CCSpriteBatchNode12setBlendFuncENS_12_ccBlendFuncE,p.add,0x302,1);G(_ZN7cocos2d6CCNode6setTagEi,p.add,ADD_BATCH);VCALL(gl,0xf0,p.add,-1);}}
+ u32 gm=on?G(_ZN11GameManager11sharedStateEv):0;
+ if(gm){p.p1=player_color(gm,G(_ZNK11GameManager14getPlayerColorEv,gm));p.p2=player_color(gm,G(_ZNK11GameManager15getPlayerColor2Ev,gm));}
+ if(on&&!was&&p.main)places_keep(p.main);
+ moved=0;each_object(lel_,paint_one,&p);if(!on&&was&&moved)places_restore(p.main);was=on;paint_dirty=0;}
+#endif
 static void preview_update(void){
  static int was;u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_);if(!gl)return;
- int on=pv_on(gl);if(!on&&!was)return;
+ int on=pv_on(gl);
+#ifndef PLUS_IOS
+ if(!on)paint_objects(gl,0,0xffffff);
+#endif
+ if(!on&&!was)return;
  u32 bg=0xffffff,gc=ground_col0[0]|ground_col0[1]<<8|ground_col0[2]<<16;
  if(on){u32 ls=G(_ZNK16LevelEditorLayer16getLevelSettingsEv,lel_),line=G(_ZN7cocos2d6CCNode13getChildByTagEi,gl,MUSIC_LINE);View v=view_of(gl);
-  Tint*t=&tint;t->cx=line?px(line):(v.x0+v.x1)/2;t->fade=line!=0;t->n[0]=t->n[1]=0;each_object(lel_,tint_one,t);
+  Tint*t=&tint;t->cx=line?px(line):(v.x0+v.x1)/2;t->fade=line!=0;t->n[0]=t->n[1]=t->n[2]=0;each_object(lel_,tint_one,t);
   bg=tint_at(t->t[0],t->n[0],ls?COL3(_ZNK19LevelSettingsObject15getStartBGColorEv,ls):0xffffff,t->cx);
-  gc=tint_at(t->t[1],t->n[1],ls?COL3(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc,t->cx);}
+  gc=tint_at(t->t[1],t->n[1],ls?COL3(_ZNK19LevelSettingsObject14getStartGColorEv,ls):gc,t->cx);
+#ifndef PLUS_IOS
+  paint_objects(gl,1,tint_at(t->t[2],t->n[2],0xffffff,t->cx));
+#endif
+ }
  was=on;if(bg_spr&&is_class(bg_spr,"CCSprite"))set_rgb(bg_spr,bg);
  for(int i=0;i<nground;i++){u32 sp=G(_ZNK13GJGroundLayer15getGroundSpriteEv,grounds[i]);if(sp)set_rgb(sp,gc);}}
 CB(ovl_draw){if(!lel_)return;
@@ -674,15 +735,16 @@ static const struct{const char*title,*file,*url;int artist;}song4[]={
  {"Sound Blast","SoundBlast.mp3","https://www.newgrounds.com/audio/listen/422675",0},
  {"Time Lapse","TimeLapse.mp3","https://www.youtube.com/watch?v=3fxq7kqyWO8",47},
  {"Visions","Visions.mp3","https://www.youtube.com/watch?v=uluzEwwYOwg",48}};
-static const struct{const char*name,*url;}art4[]={
- {"Vylet Pony","https://vyletpony.newgrounds.com/"},{"ColBreakz","https://colbreakz.newgrounds.com/"},
- {"Kubbi","https://kubbi.newgrounds.com/"},{"TOWBEENZ","https://www.youtube.com/@towbeenz"},
- {"Tobu","https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA"},
+/* Each artist has a Newgrounds page or a YouTube channel (0: none): the song's window shows a button for each it is given. */
+static const struct{const char*name,*ng,*yt;}art4[]={
+ {"Vylet Pony","https://vyletpony.newgrounds.com/",0},{"ColBreakz","https://colbreakz.newgrounds.com/",0},
+ {"Kubbi","https://kubbi.newgrounds.com/",0},{"TOWBEENZ",0,"https://www.youtube.com/@towbeenz"},
+ {"Tobu",0,"https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA"},
  /* Wave 5 */
- {"Avixel","https://avixel.newgrounds.com/"},{"FLAVOR FOLEY","https://www.youtube.com/@FLAVORFOLEY"},
- {"Virtual Riot","https://www.youtube.com/@VirtualRiot"},{"rkz","https://rkz-music.newgrounds.com/"},
- {"Plexity","https://plexitymusic.newgrounds.com/"},{"TheFatRat","https://www.youtube.com/@TheFatRat"},
- {"Pendulum","https://www.youtube.com/@pendulum"}};
+ {"Avixel","https://avixel.newgrounds.com/",0},{"FLAVOR FOLEY",0,"https://www.youtube.com/@FLAVORFOLEY"},
+ {"Virtual Riot",0,"https://www.youtube.com/@VirtualRiot"},{"rkz","https://rkz-music.newgrounds.com/",0},
+ {"Plexity","https://plexitymusic.newgrounds.com/",0},{"TheFatRat","https://thisisthefatrat.newgrounds.com/",0},
+ {"Pendulum",0,"https://www.youtube.com/@pendulum"}};
 #define S4(i) ((unsigned)((int)(i)-SONG4_FIRST)<sizeof song4/sizeof*song4)
 #define A4(i) ((unsigned)((int)(i)-ART4_FIRST)<sizeof art4/sizeof*art4)
 #define SONG4_BODY(field) {int i=(int)ARG(0);if(S4(i))RET((u32)(uintptr_t)song4[i-SONG4_FIRST].field);RET(ORIG());}
@@ -693,7 +755,11 @@ HOOK(_ZN14LevelToolsHook17getAudioFileNameHEi)SONG4_BODY(file)HOOK_END
 HOOK(_ZN14LevelToolsHook12urlForAudioHEi)SONG4_BODY(url)HOOK_END
 HOOK(_ZN14LevelToolsHook15artistForAudioHEi){int i=(int)ARG(0);if(S4(i))RET((u32)song4[i-SONG4_FIRST].artist);RET(ORIG());}HOOK_END
 HOOK(_ZN14LevelToolsHook14nameForArtistHEi)ART4_BODY(name)HOOK_END
-HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(url)HOOK_END
+HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(ng)HOOK_END
+/* the extension leaves LevelTools::ytURLForArtist alone (v1.4 answers artists 29, 32 and 35 in the game itself): loader.c
+   keeps the game's own answers for the artists before ours, then sends the function here */
+u32 plus_yt_old[ART4_FIRST];
+u32 plus_yt_artist(int i){return A4(i)?(u32)(uintptr_t)art4[i-ART4_FIRST].yt:(unsigned)i<ART4_FIRST?plus_yt_old[i]:0;}
 /* LevelSettingsLayer::selectSong / audioNext and SongsLayer::customSetup in the armeabi-v7a libgame.so: the game's own
    11 / 12, which v1.4's extension sets to 56 / 57 when it loads (v1.4.1's registers that but no longer applies it, so all
    of AlterFive's songs were missing); 76 / 77 here for all of them and the twenty new ones, from either, or 56 / 57 when the
@@ -721,5 +787,6 @@ HOOK(_ZN10LevelTools16getAudioFileNameEi)SONG4_BODY(file)HOOK_END
 HOOK(_ZN10LevelTools11urlForAudioEi)SONG4_BODY(url)HOOK_END
 HOOK(_ZN10LevelTools14artistForAudioEi){int i=(int)ARG(0);if(S4(i))RET((u32)song4[i-SONG4_FIRST].artist);RET(ORIG());}HOOK_END
 HOOK(_ZN10LevelTools13nameForArtistEi)ART4_BODY(name)HOOK_END
-HOOK(_ZN10LevelTools14ngURLForArtistEi)ART4_BODY(url)HOOK_END
+HOOK(_ZN10LevelTools14ngURLForArtistEi)ART4_BODY(ng)HOOK_END
+HOOK(_ZN10LevelTools14ytURLForArtistEi)ART4_BODY(yt)HOOK_END
 #endif
