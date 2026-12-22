@@ -645,13 +645,14 @@ static void add_overlay(u32 lel){u32 g=G(_ZNK16LevelEditorLayer12getGameLayerEv,
  u32 vt=M32(n)-8;for(int i=0;i<2+NODE_VT_WORDS;i++)ovl_vt[i]=M32(vt+4*i);ovl_vt[2+0x10c/4]=SEL(ovl_draw);
  M32(n)=(u32)(uintptr_t)&ovl_vt[2];VCALL(g,0xf0,n,0x7fff);DBG("overlay %08x added to %08x (vtable %08x, draw %08x)\n",n,g,vt,M32(vt+8+0x10c));}
 
-/* Wave 4 songs: ids 57-66 after AlterFive's 0-56, five new artists 37-41 after its 0-35 (36 is its empty entry).
+/* Wave 4 and 5 songs: ids 57-66 (Wave 4) and 67-76 (Wave 5, by title) after AlterFive's 0-56, new artists 37-41 and 42-48
+   after its 0-35 (36 is its empty entry). Levels store the song's number: only ever add at the end.
    The desktop build hooks the game's LevelTools functions, which AlterFive's extension answers (ORIG is the extension's);
    on Android the extension has hooked those already, so its own functions are hooked instead. The song pickers' limits
    are raised to match: recomp.py PATCHES_ALL on desktop, song_limits() below on Android. */
 #define SONG4_FIRST 57
 #define ART4_FIRST 37
-static const struct{const char*title,*file,*url;int artist;}song4[10]={
+static const struct{const char*title,*file,*url;int artist;}song4[]={
  {"ANTONYMPH","ANTONYMPH.mp3","https://www.newgrounds.com/audio/listen/1538347",37},
  {"Massive Discharge","MassiveDischarge.mp3","https://www.newgrounds.com/audio/listen/565377",30},
  {"30.000","30000.mp3","https://www.newgrounds.com/audio/listen/772738",38},
@@ -661,13 +662,29 @@ static const struct{const char*title,*file,*url;int artist;}song4[10]={
  {"Captain Cool","CaptainCool.mp3","https://www.newgrounds.com/audio/listen/402814",16},
  {"Powerful Sample Generator","PowerfulSampleGenerator.mp3","https://www.youtube.com/watch?v=PK1hErnozbk",40},
  {"Chaoz Airflow","ChaozAirflow.mp3","https://www.newgrounds.com/audio/listen/245921",8},
- {"Colors","Colors.mp3","https://www.youtube.com/watch?v=eyLml-zzXzw",41}};
-static const struct{const char*name,*url;}art4[5]={
+ {"Colors","Colors.mp3","https://www.youtube.com/watch?v=eyLml-zzXzw",41},
+ /* Wave 5 */
+ {"Bouncy BitHouse","BouncyBitHouse.mp3","https://www.newgrounds.com/audio/listen/554044",2},
+ {"Citrus","Citrus.mp3","https://www.newgrounds.com/audio/listen/1660304",42},
+ {"Ego Renegade Boy","EgoRenegadeBoy.mp3","https://www.youtube.com/watch?v=OSYmTw6_bjc",43},
+ {"Energy Drink","EnergyDrink.mp3","https://www.youtube.com/watch?v=5IOVkstxkdE",44},
+ {"Eternity","Eternity.mp3","https://www.newgrounds.com/audio/listen/318016",0},
+ {"hellooo wowowow","HelloooWowowow.mp3","https://www.newgrounds.com/audio/listen/1091342",45},
+ {"Rebirth Blaster","RebirthBlaster.mp3","https://www.newgrounds.com/audio/listen/908247",46},
+ {"Sound Blast","SoundBlast.mp3","https://www.newgrounds.com/audio/listen/422675",0},
+ {"Time Lapse","TimeLapse.mp3","https://www.youtube.com/watch?v=3fxq7kqyWO8",47},
+ {"Visions","Visions.mp3","https://www.youtube.com/watch?v=uluzEwwYOwg",48}};
+static const struct{const char*name,*url;}art4[]={
  {"Vylet Pony","https://vyletpony.newgrounds.com/"},{"ColBreakz","https://colbreakz.newgrounds.com/"},
  {"Kubbi","https://kubbi.newgrounds.com/"},{"TOWBEENZ","https://www.youtube.com/@towbeenz"},
- {"Tobu","https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA"}};
-#define S4(i) ((unsigned)((int)(i)-SONG4_FIRST)<10u)
-#define A4(i) ((unsigned)((int)(i)-ART4_FIRST)<5u)
+ {"Tobu","https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA"},
+ /* Wave 5 */
+ {"Avixel","https://avixel.newgrounds.com/"},{"FLAVOR FOLEY","https://www.youtube.com/@FLAVORFOLEY"},
+ {"Virtual Riot","https://www.youtube.com/@VirtualRiot"},{"rkz","https://rkz-music.newgrounds.com/"},
+ {"Plexity","https://plexitymusic.newgrounds.com/"},{"TheFatRat","https://www.youtube.com/@TheFatRat"},
+ {"Pendulum","https://www.youtube.com/@pendulum"}};
+#define S4(i) ((unsigned)((int)(i)-SONG4_FIRST)<sizeof song4/sizeof*song4)
+#define A4(i) ((unsigned)((int)(i)-ART4_FIRST)<sizeof art4/sizeof*art4)
 #define SONG4_BODY(field) {int i=(int)ARG(0);if(S4(i))RET((u32)(uintptr_t)song4[i-SONG4_FIRST].field);RET(ORIG());}
 #define ART4_BODY(field) {int i=(int)ARG(0);if(A4(i))RET((u32)(uintptr_t)art4[i-ART4_FIRST].field);RET(ORIG());}
 #ifdef PLUS_ANDROID
@@ -679,10 +696,10 @@ HOOK(_ZN14LevelToolsHook14nameForArtistHEi)ART4_BODY(name)HOOK_END
 HOOK(_ZN14LevelToolsHook15ngURLForArtistHEi)ART4_BODY(url)HOOK_END
 /* LevelSettingsLayer::selectSong / audioNext and SongsLayer::customSetup in the armeabi-v7a libgame.so: the game's own
    11 / 12, which v1.4's extension sets to 56 / 57 when it loads (v1.4.1's registers that but no longer applies it, so all
-   of AlterFive's songs were missing); 66 / 67 here for all of them and the ten new ones, from either, or 56 / 57 when the
+   of AlterFive's songs were missing); 76 / 77 here for all of them and the twenty new ones, from either, or 56 / 57 when the
    new ones are off.
    Thumb "cmp/movs rN, #imm": the low byte is imm. */
-void plus_song_limits(u32 base,int new4){static const struct{u32 off;u8 op,from,game,to;}p[4]={{0x145820,0x29,0x38,0x0b,0x42},{0x145824,0x21,0x38,0x0b,0x42},{0x14586c,0x28,0x38,0x0b,0x42},{0x166df6,0x2d,0x39,0x0c,0x43}};
+void plus_song_limits(u32 base,int new4){static const struct{u32 off;u8 op,from,game,to;}p[4]={{0x145820,0x29,0x38,0x0b,0x4c},{0x145824,0x21,0x38,0x0b,0x4c},{0x14586c,0x28,0x38,0x0b,0x4c},{0x166df6,0x2d,0x39,0x0c,0x4d}};
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||(b[0]!=p[i].from&&b[0]!=p[i].game)){PLOG("song limit %d not as expected (%02x%02x): songs past 12 off\n",i,b[1],b[0]);return;}}
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,new4?p[i].to:p[i].from);}}
 /* the editor keeps objects above the ground: EditorUI::onCreateObject puts them no lower than y 105, and v1.4's own

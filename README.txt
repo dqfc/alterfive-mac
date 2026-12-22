@@ -118,4 +118,16 @@ Wave 4 songs (10), songs 58 to 67 in the song lists:
   Powerful Sample Generator by TOWBEENZ   https://www.youtube.com/watch?v=PK1hErnozbk   artist: https://www.youtube.com/@towbeenz
   Chaoz Airflow by ParagonX9         https://www.newgrounds.com/audio/listen/245921
   Colors by Tobu                     https://www.youtube.com/watch?v=eyLml-zzXzw       artist: https://www.youtube.com/channel/UCAA6pKrh72sARBb7JCfp8AA
+
+Wave 5 songs (10), songs 68 to 77 in the song lists:
+  Bouncy BitHouse by OcularNebula    https://www.newgrounds.com/audio/listen/554044
+  Citrus by Avixel                   https://www.newgrounds.com/audio/listen/1660304   artist: https://avixel.newgrounds.com/
+  Ego Renegade Boy by FLAVOR FOLEY   https://www.youtube.com/watch?v=OSYmTw6_bjc       artist: https://www.youtube.com/@FLAVORFOLEY
+  Energy Drink by Virtual Riot       https://www.youtube.com/watch?v=5IOVkstxkdE       artist: https://www.youtube.com/@VirtualRiot
+  Eternity by DJVI                   https://www.newgrounds.com/audio/listen/318016
+  hellooo wowowow by rkz             https://www.newgrounds.com/audio/listen/1091342   artist: https://rkz-music.newgrounds.com/
+  Rebirth Blaster by Plexity         https://www.newgrounds.com/audio/listen/908247    artist: https://plexitymusic.newgrounds.com/
+  Sound Blast by DJVI                https://www.newgrounds.com/audio/listen/422675
+  Time Lapse by TheFatRat            https://www.youtube.com/watch?v=3fxq7kqyWO8       artist: https://www.youtube.com/@TheFatRat
+  Visions by Pendulum                https://www.youtube.com/watch?v=uluzEwwYOwg       artist: https://www.youtube.com/@pendulum
   Each song's page in the game links to the song and its artist.
