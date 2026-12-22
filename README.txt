@@ -84,7 +84,8 @@ Editor: the Edit tab has three pages. The second ends with four smaller arrows t
 Editor: the grid goes six blocks under the ground, and objects can be placed and moved down there.
 The game keeps running in the background (another window in front, minimized): music and levels don't pause.
 v1.4.1's own additions: Map Packs on the Create screen (the packs come from the server), and a slab tab in the
-  editor's build menu.
+  editor's build menu. Your stars are checked with the server when the game starts, when the Create screen opens and
+  after you claim a Map Pack: rerated levels and packs count at their stars now, deleted ones not at all.
 
 Main menu: the X button in the top left corner closes the game (it asks first).
 
