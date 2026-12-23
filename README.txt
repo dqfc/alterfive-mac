@@ -100,6 +100,7 @@ v1.4.1's own additions: Map Packs on the Create screen (the packs come from the 
 Main menu: the X button in the top left corner closes the game (it asks first).
 Main menu: the Discord button opens a page in your browser. Log in with Discord there and your game account is linked to it,
   as with Donnie's /link on the AlterFive Discord server.
+  Once it is linked, the button shows your profile instead, with an Unlink button.
 
 Level files (.gmd, as used by GDShare)
   Import: the up arrow above NEW in My Levels.

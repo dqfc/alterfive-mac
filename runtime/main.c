@@ -325,8 +325,8 @@ static void fix_stale(void){u32 slot=G__ZTV13DrawGridLayer+0x114;
 /* Buttons of the port's own: a menu selector is a guest code address, so these addresses (never mapped) lead back here via call_ind */
 #define CB_BASE 0x5E000000u
 typedef struct Pt{u32 v[6];float x,y;}Pt;static Pt win_size(void);
-static void(*cbs[32])(CPU*);static u32 ncb;
-static u32 cb_addr(void(*f)(CPU*)){for(u32 i=0;i<ncb;i++)if(cbs[i]==f)return CB_BASE+4*i;if(ncb>=32)fatal("too many callbacks");cbs[ncb]=f;return CB_BASE+4*ncb++;}
+static void(*cbs[64])(CPU*);static u32 ncb;
+static u32 cb_addr(void(*f)(CPU*)){for(u32 i=0;i<ncb;i++)if(cbs[i]==f)return CB_BASE+4*i;if(ncb>=64)fatal("too many callbacks");cbs[ncb]=f;return CB_BASE+4*ncb++;}
 int host_cb(CPU*c,u32 a){a&=~1u;if(a>=CB_BASE&&a<CB_BASE+4*ncb){cbs[(a-CB_BASE)/4](c);return 1;}return 0;}
 /* v1.4 keeps its options as floats in CCUserDefault ("gdps_..."), reading them every frame and never saving them.
    Here they live in memory and in settings.ini [v1.4]; its Noclip, Confirm Exit and No Particles stay off (the port has its own). */

@@ -478,15 +478,79 @@ HOOK(_ZN13GJGarageLayer14onPlayerColor2EPN7cocos2d6CCNodeE){u32 b=ARG(1),gm=G(_Z
 HOOK(_ZN8GameCell7onTouchEv){const char*u=(const char*)(uintptr_t)M32(ARG(0)+0x184);
  open_url(u&&strstr(u,"robtopgames.com/download/mu")?"https://discord.gg/NYBZ6As2B6":u);RET(0);}HOOK_END
 #endif
-/* The main menu's Google+ button logs in with Discord, to link the game account to a Discord account: it opens discord.php on the
-   game's server (donnie/web), and Donnie, the Discord bot, does the rest. The page has to know who is playing: the ID the game
-   signs its comments and levels with (GameManager +0x164). It goes after a #, which browsers keep to themselves */
+/* The main menu's Google+ button is for Discord. It asks the game's server (donnie/web/discord.php) if this game account is linked to
+   a Discord account. If it is, the player's profile is shown, with an Unlink button. If not, or without a clear answer, it opens that
+   page in the browser to log in with Discord, and Donnie, the Discord bot, does the rest. The page has to know who is playing: the ID
+   the game signs its comments and levels with (GameManager +0x164). It goes after a #, which browsers keep to themselves */
 #ifndef PLUS_IOS
+#ifndef DISCORD_ASK   /* a test build has a server of its own */
+#define DISCORD_ASK "http://altr5.x10.network/discord.php"   /* http, as all the game's requests: its web code has no certificates */
+#endif
 #define DISCORD_LOGIN "https://altr5.x10.network/discord.php"
-HOOK(_ZN9MenuLayer17onGooglePlayGamesEv){static char u[400];int n=snprintf(u,sizeof u,"%s#id=",DISCORD_LOGIN);
+static PPt size_of(u32 n);
+static int dc_asking;static u32 dc_circle;   /* 1 is it linked, 2 unlink */
+static void with_id(char*u,int max,const char*start){int n=snprintf(u,max,"%s",start);
  const u8*id=(const u8*)(uintptr_t)M32(G(_ZN11GameManager11sharedStateEv)+0x164);
- for(;id&&*id&&n<(int)sizeof u-4;id++){u8 k=*id;if((k>='0'&&k<='9')||((k|32)>='a'&&(k|32)<='z')||k=='-'||k=='_')u[n++]=(char)k;else n+=snprintf(u+n,sizeof u-n,"%%%02X",k);}
- u[n]=0;open_url(u);RET(0);}HOOK_END
+ for(;id&&*id&&n<max-4;id++){u8 k=*id;if((k>='0'&&k<='9')||((k|32)>='a'&&(k|32)<='z')||k=='-'||k=='_')u[n++]=(char)k;else n+=snprintf(u+n,max-n,"%%%02X",k);}
+ u[n]=0;}
+static void dc_login(void){static char u[400];with_id(u,sizeof u,DISCORD_LOGIN "#id=");open_url(u);}
+static void dc_note(const char*title,const char*text){u32 a=G(_ZN12FLAlertLayer6createEP20FLAlertLayerProtocolPKcS3_S3_S3_f,0,(u32)title,(u32)text,(u32)"OK",0,f2u(300));if(a)G(_ZN12FLAlertLayer4showEv,a);}
+/* the question is over: 0 if it already was (too late, or the player left the menu) */
+static int dc_over(int what){if(dc_asking!=what)return 0;dc_asking=0;u32 k=dc_circle;dc_circle=0;
+ int here=k&&(G(_ZN7cocos2d6CCNode9isRunningEv,k)&255);
+ if(k){G(_ZN7cocos2d6CCNode26removeFromParentAndCleanupEb,k,1);G(_ZN7cocos2d8CCObject7releaseEv,k);}return here;}
+#define DC_FAILED "Could not <cr>unlink</c> your account. Please try again later."
+CB(dc_late){int what=dc_asking;if(!dc_over(what))return;PLOG("discord: no answer\n");if(what==1)dc_login();else dc_note("Unlink",DC_FAILED);}CB_END
+static void dc_ask(u32 target,int what,u32 answer){static char d[400];
+ if(dc_asking){if(dc_circle&&(G(_ZN7cocos2d6CCNode9isRunningEv,dc_circle)&255))return;dc_over(dc_asking);}   /* asked before the player left the menu: forgotten */
+ u32 rq=G(_Znwj,0x4c);if(!rq)return;G(_ZN7cocos2d9extension13CCHttpRequestC1Ev,rq);
+ G(_ZN7cocos2d9extension13CCHttpRequest6setUrlEPKc,rq,(u32)DISCORD_ASK);M32(rq+0x18)=1;   /* POST */
+ G(_ZN7cocos2d9extension13CCHttpRequest19setResponseCallbackEPNS_8CCObjectEMS2_FvPNS_6CCNodeEPvE,rq,target,answer,0);
+ with_id(d,sizeof d,what==1?"game=status&udid=":"game=unlink&udid=");
+ G(_ZN7cocos2d9extension13CCHttpRequest14setRequestDataEPKcj,rq,(u32)d,(u32)strlen(d));
+ dc_asking=what;dc_circle=G(_ZN13LoadingCircle6createEv);
+ if(dc_circle){G(_ZN7cocos2d8CCObject6retainEv,dc_circle);G(_ZN13LoadingCircle4showEv,dc_circle);G(_ZN7cocos2d6CCNode8scheduleEMNS_8CCObjectEFvfEf,dc_circle,SEL(dc_late),0,f2u(12));}
+ G(_ZN7cocos2d9extension12CCHttpClient4sendEPNS0_13CCHttpRequestE,G(_ZN7cocos2d9extension12CCHttpClient11getInstanceEv),rq);
+ G(_ZN7cocos2d8CCObject7releaseEv,rq);}
+/* CCHttpResponse: +0x1c it worked, +0x20 and +0x24 the answer's start and end, +0x2c its status */
+static int dc_body(u32 rs,char*out,int max){out[0]=0;if(!rs||!M8(rs+0x1c)||M32(rs+0x2c)!=200)return 0;
+ int n=(int)(M32(rs+0x24)-M32(rs+0x20));if(n<=0||n>=max)return 0;memcpy(out,(const void*)(uintptr_t)M32(rs+0x20),(size_t)n);out[n]=0;return n;}
+/* the profile that a level's info window shows (v1.4.1's own code, with neither a name nor a place for a second button): the same
+   window, sizes and places */
+static u32 dc_text(u32 to,const char*t,const char*font,float x,float y,float k,float ax,float maxw){PPt o=pt(0,0);
+ u32 l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)font,f2u(-1),0,(u32)&o);if(!l)return 0;
+ float w=size_of(l).x;if(w*k>maxw)k=maxw/w;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));
+ PPt a=pt(ax,.5f);VCALL(l,0x7c,(u32)&a);setpos(l,x,y);VCALL(to,0xf0,l,10);return l;}
+static void dc_stat(u32 to,const char*pic,int v,float x,float y){u32 s=G(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc,(u32)pic);
+ if(s){setpos(s,x-18,y);VCALL(to,0xf0,s,10);}char t[16];snprintf(t,sizeof t,"%d",v);dc_text(to,t,"bigFont.fnt",x-2,y,.5f,0,46);}
+static u32 dc_icon(const char*form,int icon,int color){char n[40];snprintf(n,sizeof n,form,icon);u32 s=G(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc,(u32)n);
+ if(s){u32 c=G(_ZN11GameManager11colorForIdxEi,G(_ZN11GameManager11sharedStateEv),(u32)color);u8 rgb[4]={(u8)c,(u8)(c>>8),(u8)(c>>16),0};VCALL(s,0x134,(u32)rgb);}return s;}
+CB(dc_unlinked){char b[16];int ok=dc_body(ARG2,b,sizeof b)&&!strcmp(b,"1");if(!dc_over(2))return;
+ PLOG("discord: unlink %s\n",ok?"done":"failed");
+ dc_note("Unlink",ok?"Your account is <cg>no longer linked</c> to Discord.":DC_FAILED);}CB_END
+static u32 dc_menu;   /* the main menu the profile was opened on */
+CB(dc_clicked){if(ARG2&255)dc_ask(dc_menu,2,SEL(dc_unlinked));}CB_END   /* FLAlert_Clicked(window, the second button) */
+static void dc_profile(char*p){static u32 vt[4],who[1];int v[12]={0};char name[40]="";
+ while(*p){int k=atoi(p);char*a=strchr(p,':');if(!a)break;a++;char*z=strchr(a,':');if(z)*z=0;
+  if(k==1)snprintf(name,sizeof name,"%s",a);else if(k>1&&k<12)v[k]=atoi(a);if(!z)break;p=z+1;}
+ vt[0]=SEL(dc_clicked);who[0]=(u32)(uintptr_t)vt;
+ u32 al=G(_ZN12FLAlertLayer6createEP20FLAlertLayerProtocolPKcS3_S3_S3_f,(u32)(uintptr_t)who,(u32)" ",(u32)" \n \n \n ",(u32)"OK",(u32)"Unlink",f2u(320));if(!al)return;
+ u32 menu=M32(al+0x1b0),to=M32(al+0x1c8);PPt w=winsize();float x=w.x/2,y=w.y/2;
+ char t[64];snprintf(t,sizeof t,"%s (%d)",name,v[2]);u32 l=dc_text(to,t,"goldFont.fnt",x+17,y+45,.8f,.5f,210);
+ int ic=v[9]<1?1:v[9]>30?30:v[9];u32 s=dc_icon("player_%02d_001.png",ic,v[10]),s2=s?dc_icon("player_%02d_2_001.png",ic,v[11]):0;
+ if(s&&l){PPt z=size_of(s);if(s2){setpos(s2,z.x/2,z.y/2);VCALL(s,0xf0,s2,(u32)-1);}
+  float lw=size_of(l).x*u2f(G(_ZN7cocos2d6CCNode8getScaleEv,l));G(_ZN7cocos2d6CCNode8setScaleEf,s,f2u(.85f));setpos(s,x+17-lw/2-22,y+45);VCALL(to,0xf0,s,10);}
+ dc_stat(to,"GJ_starsIcon_001.png",v[3],x-88,y);dc_stat(to,"GJ_demonIcon_001.png",v[4],x,y);dc_stat(to,"GJ_hammerIcon_001.png",v[8],x+88,y);
+ u32 xs=G(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc,(u32)"GJ_closeBtn_001.png");
+ u32 it=xs?G(_ZN21CCMenuItemSpriteExtra6createEPN7cocos2d6CCNodeES2_PNS0_8CCObjectEMS3_FvS4_E,xs,0,al,SYM(_ZN12FLAlertLayer6onBtn1Ev),0):0;
+ if(it){setpos(it,x-154-px(menu),y+84-py(menu));VCALL(menu,0xec,it);}
+ /* the X closes it: as there, the OK button (which the window cannot do without) is hidden, and Unlink takes the middle */
+ u32 ch=G(_ZN7cocos2d6CCNode11getChildrenEv,menu);if(cnt(ch)>1){G(_ZN7cocos2d6CCNode10setVisibleEb,at(ch,0),!it);if(it)setpos(at(ch,1),x-px(menu),py(at(ch,1)));}
+ G(_ZN12FLAlertLayer4showEv,al);}
+CB(dc_answer){static char b[512];int n=dc_body(ARG2,b,sizeof b);if(!dc_over(1))return;
+ int linked=n>2&&!strncmp(b,"1:",2);PLOG("discord: %s\n",linked?"linked":n==1&&b[0]=='0'?"not linked":"no clear answer");
+ if(linked){dc_menu=SELF;dc_profile(b);}else dc_login();}CB_END
+HOOK(_ZN9MenuLayer17onGooglePlayGamesEv){dc_ask(ARG(0),1,SEL(dc_answer));RET(0);}HOOK_END
 /* its picture: AF_discordBtn_001.png of AF_GameSheet (extra-assets/discord.py). Without that sheet the old one stays */
 HOOK(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc){const char*n=(const char*)(uintptr_t)ARG(0);
  if(n&&!strcmp(n,"GJ_gpBtn_001.png")){u32 f=G(_ZN7cocos2d18CCSpriteFrameCache17spriteFrameByNameEPKc,G(_ZN7cocos2d18CCSpriteFrameCache22sharedSpriteFrameCacheEv),(u32)"AF_discordBtn_001.png");
@@ -496,7 +560,6 @@ HOOK(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc){const char*n=(const ch
 HOOK(_ZN9MenuLayer18googlePlaySignedInEv){RET(0);}HOOK_END
 #endif
 /* every frame on the answer's label until the answer is there */
-static PPt size_of(u32 n);
 static void upd_text(u32 l,const char*t){G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,l,(u32)t);float w=size_of(l).x,k=.45f;if(w*k>360)k=360/w;G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));}
 CB(upd_tick){if(upd_state>=2){upd_answer();upd_state=0;upd_text(SELF,upd_msg);}
  if(inst_state==1){plus_update_poll();static int last=-2;if(inst_state==1&&inst_pct!=last){last=inst_pct;char t[80];

@@ -9,7 +9,7 @@
    M32/M8/F32          read or write game memory (pointers are 32-bit words on both)
    HOOK(sym) ... HOOK_END   replace a libgame function; ARG(i) is its i-th argument word, ORIG() runs the original
                             with the same arguments and gives r0, RET(v) returns v
-   CB(name) ... CB_END      a selector for menus and schedulers: SELF is the target, SENDER the button (or dt bits);
+   CB(name) ... CB_END      a selector for menus and schedulers: SELF is the target, SENDER the button (or dt bits), ARG2 what follows it;
                             SEL(name) is the value to pass as the selector's function word */
 #ifndef PLUS_H
 #define PLUS_H
@@ -35,7 +35,7 @@ u32 plus_cb_addr(void(*f)(CPU*));
 #define ORIG() ({R(0)=_s[0];R(1)=_s[1];R(2)=_s[2];R(3)=_s[3];_orig(c);if(c->unw)return;R(0);})
 #define RET(v) do{R(0)=(v);return;}while(0)
 #define RETV() return
-#define CB(n) static void n(CPU*c){u32 SELF=R(0),SENDER=R(1);(void)SELF;(void)SENDER;
+#define CB(n) static void n(CPU*c){u32 SELF=R(0),SENDER=R(1),ARG2=R(2);(void)SELF;(void)SENDER;(void)ARG2;
 #define CB_END }
 #define SEL(n) plus_cb_addr(n)
 #define PLOG(...) LOG(__VA_ARGS__)
@@ -43,7 +43,7 @@ void plus_line_width(float);
 #define GL_LINE_WIDTH(w) plus_line_width(w)
 #else /* PLUS_ANDROID and PLUS_IOS: built without an SDK, so the few libc functions used are declared here */
 typedef __SIZE_TYPE__ size_t;
-void*memcpy(void*,const void*,size_t);void*memset(void*,int,size_t);char*strchr(const char*,int);size_t strlen(const char*);char*strstr(const char*,const char*);int strcmp(const char*,const char*);
+void*memcpy(void*,const void*,size_t);void*memset(void*,int,size_t);char*strchr(const char*,int);size_t strlen(const char*);char*strstr(const char*,const char*);int strcmp(const char*,const char*);int strncmp(const char*,const char*,size_t);
 int snprintf(char*,size_t,const char*,...);int atoi(const char*);void qsort(void*,size_t,size_t,int(*)(const void*,const void*));
 float floorf(float);float ceilf(float);
 typedef uint32_t u32;typedef uint16_t u16;typedef uint8_t u8;typedef int32_t s32;
@@ -64,7 +64,7 @@ typedef u32(*fn8)(u32,u32,u32,u32,u32,u32,u32,u32);
 #define ORIG() _orig(_a[0],_a[1],_a[2],_a[3],_a[4],_a[5],_a[6],_a[7])
 #define RET(v) return (v)
 #define RETV() return 0
-#define CB(n) static void n(u32 SELF,u32 SENDER){(void)SELF;(void)SENDER;
+#define CB(n) static void n(u32 SELF,u32 SENDER,u32 ARG2){(void)SELF;(void)SENDER;(void)ARG2;
 #define CB_END }
 #define SEL(n) ((u32)(uintptr_t)&n)
 void plus_log(const char*f,...);
