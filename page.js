@@ -1,6 +1,6 @@
 // The page around the game: loading, keys and mouse, the save folder in localStorage, file dialogs. The game is in web.c.
 'use strict';
-const $ = i => document.getElementById(i), canvas = $('canvas'), BUILD = '4d6a21873fc9';
+const $ = i => document.getElementById(i), canvas = $('canvas'), BUILD = '9c69df6734ac';
 const msg = t => { $('msg').textContent = t; };
 let M, running = false, over = false, audio;
 
