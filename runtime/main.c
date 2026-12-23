@@ -370,11 +370,17 @@ O(_ZN7cocos2d20CCParticleSystemQuad4drawEv){
   if(at!=frame_no){at=frame_no;square=guest(G__ZN7cocos2d14CCTextureCache13textureForKeyEPKc,2,guest(G__ZN7cocos2d14CCTextureCache18sharedTextureCacheEv,0),(u32)"square.png");}
   if(square&&guest(G__ZN7cocos2d16CCParticleSystem10getTextureEv,1,self)==square)return;R(0)=self;}
  f_501b28cc(c);}
+/* A player's game (v1.5.3 or later) crashed here after moving volume sliders and pressing Esc: the value of a slider that no longer
+   existed was asked for. Not reproduced. Such a slider is left alone now, and who asked goes into the log, once */
+void f_501258b0(CPU*);void f_50125be0(CPU*);   /* the original SliderThumb::getValue and Slider::updateBar */
+static int slider_gone(u32 o,u32 vt){if(o&&M32(o)==vt+8)return 0;static int told;if(!told){told=1;LOG("slider %08x is gone (%08x)",o,o?M32(o):0);log_calls();}return 1;}
+O(_ZN11SliderThumb8getValueEv){if(slider_gone(R(0),G__ZTV11SliderThumb))R(0)=0;else f_501258b0(c);}
+O(_ZN6Slider9updateBarEv){if(!slider_gone(R(0),G__ZTV6Slider))f_50125be0(c);}
 /* Music and SFX volume under their checkboxes, as in the pause menu: the same kept values (gdps_music_vol, gdps_sfx_vol). While the
    checkbox is off a slider only keeps the value: the sound stays off. SELF is the percentage's label, SENDER the slider's thumb */
 void plus_kept_volume(u32 gm,u32 on);
 static void vol_text(u32 lab,float v){static char t[8];snprintf(t,sizeof t,"%d%%",(int)(v*100+.5f));guest(G__ZN7cocos2d13CCLabelBMFont9setStringEPKc,2,lab,(u32)t);}
-static void vol_moved(CPU*c,const char*k,u32 on){u32 lab=R(0);float v=u2f(guest(G__ZN11SliderThumb8getValueEv,1,R(1)));v=v>0?v<1?v:1:0;V14*e=v14_find(k);if(e)v14_put(e,v);
+static void vol_moved(CPU*c,const char*k,u32 on){u32 lab=R(0);if(slider_gone(R(1),G__ZTV11SliderThumb))return;float v=u2f(guest(G__ZN11SliderThumb8getValueEv,1,R(1)));v=v>0?v<1?v:1:0;V14*e=v14_find(k);if(e)v14_put(e,v);
  vol_text(lab,v);plus_kept_volume(guest(G__ZN11GameManager11sharedStateEv,0),on);}
 static void cb_music_vol(CPU*c){vol_moved(c,"gdps_music_vol",0x171);}static void cb_sfx_vol(CPU*c){vol_moved(c,"gdps_sfx_vol",0x172);}
 static void add_volume(u32 box,int i,float x,float y){float v=v14_get(i?"gdps_sfx_vol":"gdps_music_vol",1);v=v>0?v<1?v:1:0;
@@ -540,6 +546,7 @@ static void ed_song(u32 ui){u32 ch=guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,u
   /* press whichever is showing: its own callback, wherever the version keeps it */
   guest(G__ZN7cocos2d10CCMenuItem8activateEv,1,guest(G__ZN7cocos2d6CCNode9isVisibleEv,1,play)&255?play:stop);return;}}
 #define HELD(k) (GetKeyState(k)<0)
+void plus_editor_switch(int hit);
 /* returns 1 when the editor is open, so the key never becomes a jump tap on its toolbar */
 static int editor_key(WPARAM w,int rep){u32 ui=editor_ui();if(!ui)return 0;if(!editor_front())return 1;
  int sh=HELD(VK_SHIFT),ct=HELD(VK_CONTROL),al=HELD(VK_MENU);if(ct&&al)return 1;
@@ -549,10 +556,12 @@ static int editor_key(WPARAM w,int rep){u32 ui=editor_ui();if(!ui)return 0;if(!e
  int g=sh?0:4;   /* button tags: 1-4 = small arrows (2 units), 5-8 = one grid space (30 units) */
  switch(w){case 'A':ed_cmd(ui,mv,g+1);return 1;case 'D':ed_cmd(ui,mv,g+2);return 1;case 'W':ed_cmd(ui,mv,g+3);return 1;case 'S':ed_cmd(ui,mv,g+4);return 1;}
  if(!rep)switch(w){case 'Q':ed_cmd(ui,tr,16);break;case 'E':ed_cmd(ui,tr,15);break;case '1':ed_cmd(ui,md,2);break;case '2':ed_cmd(ui,md,3);break;case '3':ed_cmd(ui,md,1);break;case 'T':guest(G__ZN8EditorUI11toggleSwipeEv,1,ui);break;
-  case VK_BACK:case VK_DELETE:guest(G__ZN8EditorUI16onDeleteSelectedEv,1,ui);break;case VK_SPACE:ed_song(ui);break;}
+  case VK_BACK:case VK_DELETE:guest(G__ZN8EditorUI16onDeleteSelectedEv,1,ui);break;case VK_SPACE:ed_song(ui);break;case VK_F3:plus_editor_switch(0);break;case VK_F5:plus_editor_switch(1);break;}
  return 1;}
 static void key(int k);
-static void escape(void){u32 ui=kbd?0:editor_ui();if(ui&&editor_front())guest(G__ZN8EditorUI7onPauseEv,1,ui);else key(4);}
+/* Esc and Tab close windows: a slider or button the mouse still holds in one is let go of first, without clicking it */
+static void mouse_let_go(void){if(!mdown||level_in_front()||(editor_ui()&&editor_front()))return;mdown=0;ReleaseCapture();touch(3,0,0,0);}
+static void escape(void){mouse_let_go();u32 ui=kbd?0:editor_ui();if(ui&&editor_front())guest(G__ZN8EditorUI7onPauseEv,1,ui);else key(4);}
 /* ---- mouse wheel: scrolls the list under the cursor, Ctrl+wheel zooms the editor. Points are 0x20 byte objects with x at +0x18 */
 static u32 director(void){return guest(G__ZN7cocos2d10CCDirector14sharedDirectorEv,0);}
 static Pt to_node(u32 n,float x,float y){Pt p={{0},x,y},r={{0}};guest(G__ZN7cocos2d6CCNode18convertToNodeSpaceERKNS_7CCPointE,3,(u32)&r,n,(u32)&p);return r;}
@@ -574,7 +583,7 @@ O(_ZN8EditorUI13zoomGameLayerEb){u32 ui=A(0),in=A(1)&255;Pt z=win_size();ed_zoom
 void f_50149190(CPU*);
 O(_ZN8EditorUI26constrainGameLayerPositionEv){u32 ui=A(0),g=GAME_LAYER(ui);float s=node_scale(g);if(s>=0.499f&&s<=1.001f){R(0)=ui;f_50149190(c);return;}
  float x,y;node_pos(g,&x,&y);u32 v=M32(director()+0x30);float l=u2f(guest(M32(M32(v)+0x48),1,v)),r=u2f(guest(M32(M32(v)+0x4c),1,v)),t=u2f(guest(M32(M32(v)+0x40),1,v)),b=u2f(M32(ui+0x154));
- set_pos(g,0,0);Pt p=to_world(g,60,-120),q=to_world(g,30030,1320);float x1=l-p.x,x0=r-q.x,y1=b-p.y,y0=t-q.y,k;if(x0>x1)k=x0,x0=x1,x1=k;if(y0>y1)k=y0,y0=y1,y1=k;
+ set_pos(g,0,0);Pt p=to_world(g,60,-1140),q=to_world(g,30030,1320);float x1=l-p.x,x0=r-q.x,y1=b-p.y,y0=t-q.y,k;if(x0>x1)k=x0,x0=x1,x1=k;if(y0>y1)k=y0,y0=y1,y1=k;
  if(x>x1)x=x1;if(x<x0)x=x0;if(y>y1)y=y1;if(y<y0)y=y0;set_pos(g,x,y);}
 /* ---- for plus.c, the editor additions (and the editor layers) */
 u32 plus_cb_addr(void(*f)(CPU*)){return cb_addr(f);}
@@ -606,7 +615,7 @@ static void set_text(u32 level,u32 setter,const char*s){u32 n=strlen(s),*b=mallo
 static void gmd_import(void){wchar_t f[2048];if(!gmd_pick(win,f,2048,0))return;Gmd g;const char*e=gmd_read(f,&g,has_object,song_count());LOG("gmd import: %s, %d objects, %d left out",e?e:g.name,g.objects,g.skipped);
  if(e){note("Import Failed",e);return;}
  u32 l=guest(G__ZN16GameLevelManager14createNewLevelEv,1,guest(G__ZN16GameLevelManager11sharedStateEv,0));float t=g.last_x/311.58f;
- set_text(l,G__ZN11GJGameLevel12setLevelNameESs,g.name);set_text(l,G__ZN11GJGameLevel12setLevelDescESs,g.desc);set_text(l,G__ZN11GJGameLevel14setLevelStringESs,g.level);free(g.level);
+ if(*g.name)set_text(l,G__ZN11GJGameLevel12setLevelNameESs,g.name);set_text(l,G__ZN11GJGameLevel12setLevelDescESs,g.desc);set_text(l,G__ZN11GJGameLevel14setLevelStringESs,g.level);free(g.level);
  guest(G__ZN11GJGameLevel13setAudioTrackEi,2,l,g.song);guest(G__ZN11GJGameLevel14setLevelLengthEi,2,l,t<10?0:t<30?1:t<60?2:3);
  *gmd_note=0;if(g.skipped)sprintf(gmd_note,"<cr>%d</c> of %d objects cannot be used in this version and were left out.",g.skipped,g.skipped+g.objects);
  if(g.custom_song)strcat(gmd_note,*gmd_note?" Its custom song was replaced too.":"Its custom song does not exist in this version and was replaced.");
@@ -742,7 +751,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready
 #ifdef AF_OWNER
   if(!kbd&&(w==VK_F6||w==VK_F7)){if(!(l&1<<30)){if(w==VK_F6)owner_complete();else owner_stars(HELD(VK_SHIFT)?100:10);}return 0;}
 #endif
-  if(w==VK_F12){if(!(l&1<<30))want_shot=1;}else if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(w==VK_TAB){if(!(l&1<<30)&&!kbd)tab_options();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
+  if(w==VK_F12){if(!(l&1<<30))want_shot=1;}else if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(w==VK_TAB){if(!(l&1<<30)&&!kbd){mouse_let_go();tab_options();}}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
  case WM_KEYUP:jump_up(w);cps_key_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
  case WM_SYSCHAR:if(strchr("qedQED\r",(int)w))return 0;break;case WM_SYSCOMMAND:if((w&0xfff0)==SC_KEYMENU&&!l)return 0;break;   /* releasing Alt must not open the window menu */
  case WM_CHAR:if(kbd){if(w==8)back();else if(w==13)type("\n");else if(w>=32&&w<127){char s[2]={(char)w,0};type(s);}}return 0;
@@ -753,7 +762,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready
 /* ---- scripted testing: AF_SCRIPT=file with "<frame> tap x y | down x y | up x y | shot name | key n | text s | wheel x y delta ctrl | jump 0/1 | vk code | min 1/0 | quit" */
 static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[256];if(!init){init=1;char*p=getenv("AF_SCRIPT");if(p)f=fopen(p,"r");}static int rel=-1;static float rx,ry;if(rel==fr){touch(2,0,rx,ry);rel=-1;}
  while(f){if(nf<0){if(!fgets(ln,sizeof ln,f)){fclose(f);f=0;return;}if(sscanf(ln,"%d",&nf)!=1){nf=-1;continue;}}if(nf>fr)return;char op[32]="",a[128]="";float x=0,y=0;sscanf(ln,"%*d %31s %127[^\r\n]",op,a);sscanf(a,"%f %f",&x,&y);nf=-1;LOG("script %d %s %s",fr,op,a);
-  if(!strcmp(op,"tap")){touch(0,0,x,y);rel=fr+4;rx=x;ry=y;}if(!strcmp(op,"down"))touch(0,0,x,y);if(!strcmp(op,"move"))touch(1,0,x,y);if(!strcmp(op,"up"))touch(2,0,x,y);if(!strcmp(op,"key"))key(atoi(a));if(!strcmp(op,"text"))for(char*q=a;*q;q++){char s[2]={*q,0};type(s);}if(!strcmp(op,"wheel")){float d=0,ct=0;sscanf(a,"%*f %*f %f %f",&d,&ct);wheel((int)d,x,y,ct!=0);}if(!strcmp(op,"jump")){if(atoi(a))jump_down(1);else jump_up(1);}if(!strcmp(op,"kd"))PostMessageW(win,WM_KEYDOWN,atoi(a),0);if(!strcmp(op,"ku"))PostMessageW(win,WM_KEYUP,atoi(a),0xC0000000);if(!strcmp(op,"vk")){PostMessageW(win,WM_KEYDOWN,atoi(a),0);PostMessageW(win,WM_KEYUP,atoi(a),0);}if(!strcmp(op,"quit"))quit=1;
+  if(!strcmp(op,"tap")){touch(0,0,x,y);rel=fr+4;rx=x;ry=y;}if(!strcmp(op,"down")){mdown=1;touch(0,0,x,y);}if(!strcmp(op,"move")&&mdown)touch(1,0,x,y);if(!strcmp(op,"up")&&mdown){mdown=0;touch(2,0,x,y);}if(!strcmp(op,"key"))key(atoi(a));if(!strcmp(op,"back"))back();if(!strcmp(op,"text"))for(char*q=a;*q;q++){char s[2]={*q,0};type(s);}if(!strcmp(op,"wheel")){float d=0,ct=0;sscanf(a,"%*f %*f %f %f",&d,&ct);wheel((int)d,x,y,ct!=0);}if(!strcmp(op,"jump")){if(atoi(a))jump_down(1);else jump_up(1);}if(!strcmp(op,"kd"))PostMessageW(win,WM_KEYDOWN,atoi(a),0);if(!strcmp(op,"ku"))PostMessageW(win,WM_KEYUP,atoi(a),0xC0000000);if(!strcmp(op,"vk")){PostMessageW(win,WM_KEYDOWN,atoi(a),0);PostMessageW(win,WM_KEYUP,atoi(a),0);}if(!strcmp(op,"quit"))quit=1;
 #ifndef _WIN32
   if(!strcmp(op,"sys"))plat_test(a);   /* real system events, see mac.m */
   if(!strcmp(op,"fs"))toggle_fs();

@@ -1,6 +1,6 @@
 /* AlterFive Plus: editor additions, shared by the desktop build and the Android library (see plus.h).
    Delete tab: Select All / Left / Right, Filter, Align X / Y, and switches for Hitboxes, Animations, Portal grounds.
-   Edit tab, page 3: four 1/60-block move arrows. Editor grid: six cells below the ground. Editor layers (key 20). */
+   Edit tab, page 3: four 1/60-block move arrows. Editor grid: 40 cells below the ground. Editor layers (key 20). */
 #include "plus.h"
 #ifdef PLUS_DESKTOP
 #include <stdio.h>
@@ -256,6 +256,20 @@ static void add_preview_check(u32 ui){PPt z=winsize();pv_menu=G(_ZN7cocos2d6CCMe
 static void preview_check_update(void){if(!pv_menu||!ui_)return;u32 o=SELECTED1(ui_);if(o&&cnt(SELECTED(ui_)))o=0;
  if(o&&!portal_kind(o))o=0;if(o==pv_obj)return;pv_obj=o;
  G(_ZN7cocos2d6CCNode10setVisibleEb,pv_menu,o!=0);if(o)G(_ZN17CCMenuItemToggler6toggleEb,pv_tog,(obj_data(o)&PREVIEW_BIT)!=0);}
+
+/* ---- names for new levels: "Unnamed 0", "Unnamed 1", ... Every new level gets the number after the highest one among the player's own
+   levels. A level without a name gets one too: when its name box is left empty, and when it is opened */
+static int no_name(u32 l){const char*s=(const char*)(uintptr_t)M32(l+0x12c);while(s&&*s==' ')s++;return !s||!*s;}
+static const char*name_level(u32 l){static struct{u32 len,cap;int ref;char s[24];}n;int top=-1;
+ u32 a=G(_ZNK17LocalLevelManager14getLocalLevelsEv,G(_ZN17LocalLevelManager11sharedStateEv));
+ for(u32 i=0,m=cnt(a);i<m;i++){const char*t=(const char*)(uintptr_t)M32(at(a,i)+0x12c);if(!t||strstr(t,"Unnamed ")!=t||!t[8])continue;
+  int v=0,k=8;for(;t[k]>='0'&&t[k]<='9'&&k<16;k++)v=v*10+t[k]-'0';if(!t[k]&&v>top)top=v;}
+ snprintf(n.s,sizeof n.s,"Unnamed %d",top+1);n.len=n.cap=strlen(n.s);n.ref=-1;   /* a std::string; count -1: "do not share, copy" */
+ u32 p=(u32)(uintptr_t)n.s;G(_ZN11GJGameLevel12setLevelNameESs,l,(u32)(uintptr_t)&p);return n.s;}
+HOOK(_ZN16GameLevelManager14createNewLevelEv){u32 l=ORIG();if(l)name_level(l);RET(l);}HOOK_END
+HOOK(_ZN14EditLevelLayer5sceneEP11GJGameLevel){u32 l=ARG(0);if(l&&no_name(l))name_level(l);u32 r=ORIG();RET(r);}HOOK_END
+HOOK(_ZN14EditLevelLayer15textInputClosedEP15CCTextInputNode){u32 self=ARG(0),box=ARG(1),r=ORIG(),l=M32(self+0x148);
+ if(l&&G(_ZN7cocos2d6CCNode6getTagEv,box)==1&&no_name(l))G(_ZN15CCTextInputNode9setStringEPKc,box,(u32)(uintptr_t)name_level(l));RET(r);}HOOK_END
 
 /* ---- Start Pos: a Disable checkbox under Flip and Mini in v1.4's Start Pos popup (its own code, found by its title while
    a Start Pos is selected), and a disabled one is not started from */
@@ -585,7 +599,8 @@ static void draw_portals(View*v){int*age=&portal_age;if(!(*age)--||!nport){*age=
   rgba(ball?255:0,ball?160:220,ball?0:255,220);line(x0,f,x1,f);line(x0,c,x1,c);}}
 static View view_of(u32 node){PPt w=winsize(),a=to_node(node,0,0),b=to_node(node,w.x,w.y);
  View v={a.x<b.x?a.x:b.x,a.x<b.x?b.x:a.x,a.y<b.y?a.y:b.y,a.y<b.y?b.y:a.y};return v;}
-/* the grid layer draws under the objects: six cells under the ground */
+/* the grid layer draws under the objects: 40 cells under the ground (plus_ground_limits, recomp.py and main.c's camera go with it) */
+#define UNDER 40
 /* Show Grid off: the game draws its grid lines black and the start and ground lines white; only the black ones are left out */
 static int grid_skip,grid_black;
 #ifdef PLUS_IOS
@@ -599,7 +614,7 @@ HOOK(_ZN7cocos2d10ccDrawLineERKNS_7CCPointES2_){if(grid_skip&&grid_black)RET(0);
 #endif
 HOOK(_ZN13DrawGridLayer4drawEv){u32 self=ARG(0);grid_skip=lel_&&!show_grid;grid_black=0;u32 r=ORIG();grid_skip=0;if(!lel_||!show_grid)RET(r);View v=view_of(self);
  GL_LINE_WIDTH(1.f);rgba(0,0,0,90);float gx0=floorf(v.x0/30)*30;if(gx0<0)gx0=0;
- for(float x=gx0;x<=v.x1;x+=30)line(x,90-180,x,90);for(int k=1;k<=6;k++)line(gx0,90-30.f*k,v.x1,90-30.f*k);
+ for(float x=gx0;x<=v.x1;x+=30)line(x,90-30.f*UNDER,x,90);for(int k=1;k<=UNDER;k++)line(gx0,90-30.f*k,v.x1,90-30.f*k);
  rgba(255,255,255,255);RET(r);}HOOK_END
 /* hitboxes and portal grounds go over the objects: a plain node in the level's layer, given a copy of CCNode's vtable
    whose draw (at 0x10c) is ours */
@@ -611,6 +626,27 @@ static void sp_popup_update(void);
    Ours: copies of the game's ground, side by side under the view, wherever it is scrolled or zoomed to. */
 static int pv_on(u32 gl){return own_checks?own_pv:(G(_ZN7cocos2d6CCNode6getTagEv,gl)&2)!=0;}
 static int gr_on(u32 gl){return own_checks?own_gr:(G(_ZN7cocos2d6CCNode6getTagEv,gl)&4)!=0;}
+#ifdef PLUS_DESKTOP
+/* the box in the top left corner that says what F3 or F5 did: see-through black with green chatFont text, fading in and out in 0.2 s and
+   staying for a second in between. Another press changes the text of the one that is there. It starts below the FPS counter */
+#define NOTE_TAG 0x7e580
+static void note_fade(u32 n,int a){G(_ZN7cocos2d6CCNode14stopAllActionsEv,n);
+ u32 q=G(_ZN7cocos2d10CCSequence6createEPNS_18CCFiniteTimeActionES2_,G(_ZN7cocos2d8CCFadeTo6createEfh,f2u(.2f),a),G(_ZN7cocos2d11CCDelayTime6createEf,f2u(1.f)));
+ G(_ZN7cocos2d6CCNode9runActionEPNS_8CCActionE,n,G(_ZN7cocos2d10CCSequence6createEPNS_18CCFiniteTimeActionES2_,q,G(_ZN7cocos2d8CCFadeTo6createEfh,f2u(.2f),0)));}
+static void editor_note(const char*what,int on){if(!ui_)return;static char t[40];snprintf(t,sizeof t,"%s: %s",what,on?"On":"Off");
+ u32 b=G(_ZN7cocos2d6CCNode13getChildByTagEi,ui_,NOTE_TAG),l=b?G(_ZN7cocos2d6CCNode13getChildByTagEi,b,1):0;const float h=21,k=0.7f;
+ if(b)G(_ZN7cocos2d13CCLabelBMFont9setStringEPKc,l,(u32)t);
+ else{static const u8 black[4]={0,0,0,0},green[3]={0,230,20};b=G(_ZN7cocos2d12CCLayerColor6createERKNS_10_ccColor4BEff,(u32)black,f2u(h),f2u(h));PPt o=pt(0,0);l=G(_ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,(u32)t,(u32)"chatFont.fnt",0,0,(u32)&o);if(!b||!l)return;
+  G(_ZN7cocos2d13CCLabelBMFont8setScaleEf,l,f2u(k));G(_ZN7cocos2d13CCLabelBMFont8setColorERKNS_10_ccColor3BE,l,(u32)green);G(_ZN7cocos2d13CCLabelBMFont10setOpacityEh,l,0);
+  G(_ZN7cocos2d6CCNode6setTagEi,b,NOTE_TAG);G(_ZN7cocos2d6CCNode6setTagEi,l,1);VCALL(b,0xf0,l,1);VCALL(ui_,0xf0,b,100);}
+ PPt z;memset(&z,0,sizeof z);CALLF(M32(M32(l)+0x84),(u32)&z,l);   /* getContentSize: the result first */
+ float w=z.x*k+22;G(_ZN7cocos2d12CCLayerColor20changeWidthAndHeightEff,b,f2u(w),f2u(h));setpos(b,7,winsize().y-12-h);setpos(l,w/2,h/2);
+ note_fade(b,102);note_fade(l,255);}
+/* the editor's F3 (Preview Mode) and F5 (hitboxes): the pause menu's checkboxes, which read the same settings when it opens */
+void plus_editor_switch(int hit){if(!lel_)return;if(hit){show_hit=!show_hit;pref_put(0,show_hit);editor_note("Show Hitboxes",show_hit);return;}
+ u32 gl=G(_ZNK16LevelEditorLayer12getGameLayerEv,lel_),t=G(_ZN7cocos2d6CCNode6getTagEv,gl)^2,u=G(_ZN7cocos2d13CCUserDefault17sharedUserDefaultEv);
+ G(_ZN7cocos2d6CCNode6setTagEi,gl,t);G(_ZN7cocos2d13CCUserDefault13setBoolForKeyEPKcb,u,(u32)"gdps_preview_mode",t>>1&1);G(_ZN7cocos2d13CCUserDefault5flushEv,u);editor_note("Preview Mode",t>>1&1);}
+#endif
 #define GROUND_TAG 0x6764
 #define NGROUND 8
 static u32 grounds[NGROUND];static int nground;static u8 ground_col0[3]={255,255,255};
@@ -793,9 +829,9 @@ void plus_song_limits(u32 base,int new4){static const struct{u32 off;u8 op,from,
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);if(b[1]!=p[i].op||(b[0]!=p[i].from&&b[0]!=p[i].game)){PLOG("song limit %d not as expected (%02x%02x): songs past 12 off\n",i,b[1],b[0]);return;}}
  for(int i=0;i<4;i++){u8*b=(u8*)(uintptr_t)(base+p[i].off);plus_poke8((u32)(uintptr_t)b,new4?p[i].to:p[i].from);}}
 /* the editor keeps objects above the ground: EditorUI::onCreateObject puts them no lower than y 105, and v1.4's own
-   EditorUI::moveObject (its first instructions jump there) no lower than 91. Down to the bottom of the grid instead, six
-   cells under the ground (y -90): -75 and -89. The camera (EditorUI::constrainGameLayerPosition) stops with the level's
-   point (60, 60) at the top of the toolbar: (60, -120) instead. The limits are found by value in each one's constants. */
+   EditorUI::moveObject (its first instructions jump there) no lower than 91. -29985 and -30000 instead, far below
+   anything on screen, so nothing is pushed back up. The grid ends 40 cells under the ground (y -1110). The camera (EditorUI::constrainGameLayerPosition) stops with the level's
+   point (60, 60) at the top of the toolbar: (60, -1140) instead. The limits are found by value in each one's constants. */
 static u32 find4(u32 at,u32 len,const u32*w){for(u32 o=at&~3u;o<at+len;o+=4)if(M32(o)==w[0]&&M32(o+4)==w[1]&&M32(o+8)==w[2]&&M32(o+12)==w[3])return o;return 0;}
 static void poke32(u32 a,u32 v){for(int i=0;i<4;i++)plus_poke8(a+i,(u8)(v>>8*i));}
 void plus_ground_limits(void){static const u32 cr[4]={0x42d20000,0x42d20000,0x46ea4200,0x449f6000},mv[4]={0x42d20000,0x46ea6000,0x42b60000,0x44a14000};
@@ -803,7 +839,7 @@ void plus_ground_limits(void){static const u32 cr[4]={0x42d20000,0x42d20000,0x46
  u32 m=SYM(_ZN8EditorUI10moveObjectEP10GameObjectN7cocos2d7CCPointE)&~1u,c=0;
  if(m&&M16(m)==0x4b01&&M16(m+2)==0x447b&&M16(m+4)==0x4718)c=find4((m+6+M32(m+8))&~1u,0x200,mv);   /* ldr r3, =off; add r3, pc; bx r3 */
  static const u32 cam[4]={0x42700000,0x42700000,0x46ea9c00,0x44a50000};u32 g=SYM(_ZN8EditorUI26constrainGameLayerPositionEv)&~1u,e=g?find4(g,0x200,cam):0;
- if(a)poke32(a+4,0xc2960000u);if(c)poke32(c+8,0xc2b20000u);if(e)poke32(e+4,0xc2f00000u);
+ if(a)poke32(a+4,f2u(-29985));if(c)poke32(c+8,f2u(-30000));if(e)poke32(e+4,f2u(90-30*UNDER-30));
  if(!a||!c||!e)PLOG("under the ground: a limit not found (%d%d%d)\n",!!a,!!c,!!e);}
 #elif !defined(PLUS_IOS)   /* iOS: the songs are AlterFiveSongs.dylib's */
 HOOK(_ZN10LevelTools13getAudioTitleEi)SONG4_BODY(title)HOOK_END

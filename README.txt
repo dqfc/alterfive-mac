@@ -38,7 +38,7 @@ Updates:  Settings > How to play shows this build's version. "Check for updates"
           for a newer one; if there is one, the game downloads it, puts the new app in place of this one and
           restarts. If it can't (the app is still in Downloads or on the disk image), your browser downloads
           the new DMG instead.
-Saves:    ~/Library/Application Support/AlterFiveGDPS   (log.txt there explains any crash)
+Saves:    ~/Library/Application Support/AlterFiveGDPS   (after a crash, send crash.txt from there)
           In Finder: Go > Go to Folder, and paste that path
 
 Editor shortcuts
@@ -49,6 +49,8 @@ Editor shortcuts
   Ctrl + Z            undo                               Ctrl + Shift + Z    redo
   Space               play / stop the song               Esc                 pause menu
   T                   swipe on / off
+  F3                  Preview Mode on / off              F5                  hitboxes on / off
+                      (F keys: with Fn on most Mac keyboards)
   Ctrl + mouse wheel  zoom at the cursor (no limits)
   Mouse wheel         move the camera up / down
 
@@ -87,7 +89,8 @@ Editor: Portals: select one ship, UFO, ball or cube portal and tick "Preview" to
 Editor: Start Pos: its popup has a "Disable" checkbox. A disabled Start Pos is skipped when playing.
 Editor: the Edit tab has three pages. The second ends with four smaller arrows that move the selection 1/60 of a block;
   the third has the flips, the 90 and 45 degree rotations and FREE.
-Editor: the grid goes six blocks under the ground, and objects can be placed and moved down there.
+Editor: the grid goes 40 blocks under the ground, and objects can be placed and moved down there and stay where you put them.
+New levels are named "Unnamed 0", "Unnamed 1" and so on. A level left without a name gets the next number too.
 The game keeps running in the background (another window in front, minimized): music and levels don't pause.
 While it is minimized it makes no sound.
 v1.4.1's own additions: Map Packs on the Create screen (the packs come from the server), and a slab tab in the

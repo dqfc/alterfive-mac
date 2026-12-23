@@ -71,7 +71,7 @@ const char*gmd_read(const wchar_t*file,Gmd*g,int(*known)(int),int songs){
  if(!err&&!*s)err="There is no level data in this file.";
  if(!err&&!strchr(s,';')){u32 m=0;u8*z=unb64(s,&m);free(s);s=z&&m>2?unzip(z,m,&k):0;free(z);if(!s||!*s)err="The level data is damaged.";}
  if(!err&&strncmp(s,"kS",2)&&strncmp(s,"kA",2)&&strncmp(s,"1,",2)&&*s!=';'&&!strstr(s,";1,"))err="The level data is damaged.";
- if(!err){char*v=value(x,"k2");snprintf(g->name,sizeof g->name,"%s","");if(v){keep(v,"-.,!?()'+*$ ",20);strcpy(g->name,v);free(v);}if(!*g->name)strcpy(g->name,"Unnamed");
+ if(!err){char*v=value(x,"k2");snprintf(g->name,sizeof g->name,"%s","");if(v){keep(v,"-.,!?()'+*$ ",20);strcpy(g->name,v);free(v);}
   if((v=value(x,"k3"))){for(int i=0;i<2;i++){char*d=text64(v);if(!d)break;free(v);v=d;}   /* downloaded levels have it encoded twice */
    keep(v,".,-!? ",140);strcpy(g->desc,v);free(v);}
   if((v=value(x,"k8"))){g->song=atoi(v);free(v);}if(g->song<0||g->song>=songs)g->song=0;if((v=value(x,"k45"))){g->custom_song=atoi(v)>0;free(v);}

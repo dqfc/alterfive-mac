@@ -16,4 +16,11 @@
 1306 ku 17
 1340 vk 27
 1420 shot edpause.ppm
-1440 quit
+1430 sys front
+1460 sys key 99 - 1 0
+1464 sys key 99 - 0 0
+1480 shot f3.ppm
+1500 sys key 96 - 1 0
+1504 sys key 96 - 0 0
+1520 shot f5.ppm
+1540 quit

@@ -26,7 +26,7 @@ extern __thread CPU*cur;
 typedef uintptr_t uptr;
 void logf_(const char*fmt,...); 
 #define LOG logf_
-void fatal(const char*fmt,...);
+void fatal(const char*fmt,...);void log_calls(void);
 u32 guest(u32 addr,int n,...);      /* call guest function with n word args */
 CPU*new_cpu(u32 stack);
 int vfmt(char*out,u32 cap,const char*fmt,u32*regs,u32 ap); /* guest printf: regs!=0 -> contiguous array */

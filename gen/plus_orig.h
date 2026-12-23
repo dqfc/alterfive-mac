@@ -31,8 +31,14 @@ void f_50160cce(CPU*);
 #define ORIG__ZN13GJGarageLayer14onPlayerColor2EPN7cocos2d6CCNodeE f_50160cce
 void f_50168100(CPU*);
 #define ORIG__ZN13TutorialLayer8loadPageEi f_50168100
+void f_50153fb8(CPU*);
+#define ORIG__ZN14EditLevelLayer15textInputClosedEP15CCTextInputNode f_50153fb8
+void f_50154ad4(CPU*);
+#define ORIG__ZN14EditLevelLayer5sceneEP11GJGameLevel f_50154ad4
 void f_5015e9cc(CPU*);
 #define ORIG__ZN16EditorPauseLayer11customSetupEv f_5015e9cc
+void f_50158fa4(CPU*);
+#define ORIG__ZN16GameLevelManager14createNewLevelEv f_50158fa4
 void f_5014644c(CPU*);
 #define ORIG__ZN16LevelEditorLayer12createObjectEPKcN7cocos2d7CCPointE f_5014644c
 void f_501460a4(CPU*);

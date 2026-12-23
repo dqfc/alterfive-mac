@@ -1,4 +1,5 @@
-# Every change is built and tested. Pushing a tag such as v1.3.1 also publishes the tested DMG as a release.
+# Every change is built and tested. Pushing a tag such as v1.3.1 publishes the tested DMG as a release: the one main's run already
+# made from the same commit, or, if there is none (never built, not finished, failed, older than 5 days), one built and tested here.
 name: mac
 on:
   workflow_dispatch:
@@ -10,7 +11,26 @@ on:
     paths: ['runtime/**', 'resources/**', '*.sh', 'README.txt', 'tests/**', 'libgame.a', '.github/**']
 permissions: {contents: read}
 jobs:
+  find:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: {actions: read}
+    outputs: {run: '${{ steps.find.outputs.run }}'}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: find
+        run: |
+          for id in $(gh run list -w mac.yml -b main -e push -c "$GITHUB_SHA" -s success --json databaseId -q '.[].databaseId'); do
+            if [ "$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" -q '[.artifacts[]|select(.name=="dmg" and (.expired|not))]|length')" = 1 ]; then
+              echo "using the DMG of run $id"; echo "run=$id" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          done
+          echo "no tested DMG of $GITHUB_SHA: building one"
   mac:
+    needs: find
+    if: ${{ !cancelled() && !needs.find.outputs.run }}
     runs-on: ${{ inputs.os || 'macos-15-intel' }}
     timeout-minutes: 15
     steps:
@@ -30,17 +50,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: dmg, path: AlterFiveGDPS-Mac.dmg, retention-days: 5, compression-level: 0}
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: mac
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && (needs.find.outputs.run || needs.mac.result == 'success') }}
+    needs: [find, mac]
     runs-on: ubuntu-latest
-    permissions: {contents: write}
+    permissions: {contents: write, actions: read}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
-        with: {name: dmg}
+        with:
+          name: dmg
+          run-id: ${{ needs.find.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Publish
         run: |
           cat > notes.md <<'N'

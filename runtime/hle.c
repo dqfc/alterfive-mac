@@ -26,10 +26,15 @@ void logf_(const char*fmt,...){va_list a;va_start(a,fmt);char b[2048];__mingw_vs
  static int init;if(!init){init=1;InitializeCriticalSection(&logcs);char p[1100];snprintf(p,sizeof p,"%s" SEP "log.txt",save_dir);logfp=u8open(p,"wb");}
  EnterCriticalSection(&logcs);if(logfp){fprintf(logfp,"%s\n",b);fflush(logfp);}fprintf(stderr,"%s\n",b);fflush(stderr);LeaveCriticalSection(&logcs);}
 volatile LONG crashed;
+/* the registers and the game functions on the stack, into the log */
+void log_calls(void){CPU*c=cur;if(c){LOG("pc~%08x lr=%08x sp=%08x r0=%08x r1=%08x r2=%08x r3=%08x r4=%08x r5=%08x",0,c->r[14],c->r[13],c->r[0],c->r[1],c->r[2],c->r[3],c->r[4],c->r[5]);
+  int n=0;for(u32 p=c->r[13];p<(u32)c->stack&&n<24;p+=4){u32 v=M32(p);if((v&1)&&v>=mods[0].base+mods[0].text&&v<mods[0].base+mods[0].text+mods[0].textsz){LOG("  stack %08x %s",v,sym_at(v));n++;}}}}
 void fatal(const char*fmt,...){if(InterlockedExchange(&crashed,1))for(;;)Sleep(1000); /* report only the first failure */
- va_list a;va_start(a,fmt);char b[2048];__mingw_vsnprintf(b,sizeof b,fmt,a);va_end(a);LOG("FATAL: %s",b);
- CPU*c=cur;if(c){LOG("pc~%08x lr=%08x sp=%08x r0=%08x r1=%08x r2=%08x r3=%08x r4=%08x r5=%08x",0,c->r[14],c->r[13],c->r[0],c->r[1],c->r[2],c->r[3],c->r[4],c->r[5]);
-  int n=0;for(u32 p=c->r[13];p<(u32)c->stack&&n<24;p+=4){u32 v=M32(p);if((v&1)&&v>=mods[0].base+mods[0].text&&v<mods[0].base+mods[0].text+mods[0].textsz){LOG("  stack %08x %s",v,sym_at(v));n++;}}}
+ va_list a;va_start(a,fmt);char b[2048];static char b2[4096];__mingw_vsnprintf(b,sizeof b,fmt,a);va_end(a);LOG("FATAL: %s",b);
+ log_calls();
+ {char p[1100],q[1100];snprintf(p,sizeof p,"%s" SEP "log.txt",save_dir);snprintf(q,sizeof q,"%s" SEP "crash.txt",save_dir);FILE*i=u8open(p,"rb"),*o=i?u8open(q,"wb"):0;   /* log.txt starts anew with the game: a copy stays */
+  if(o){size_t n;while((n=fread(b2,1,sizeof b2,i)))fwrite(b2,1,n,o);fclose(o);}if(i)fclose(i);}
+
  if(!getenv("AF_NOBOX"))
 #ifdef _WIN32
   MessageBoxA(0,b,"AlterFive GDPS - crash",MB_ICONERROR);
