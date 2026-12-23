@@ -1,6 +1,6 @@
 // The page around the game: loading, keys and mouse, the save folder in localStorage, file dialogs. The game is in web.c.
 'use strict';
-const $ = i => document.getElementById(i), canvas = $('canvas'), BUILD = '480243aa1915';
+const $ = i => document.getElementById(i), canvas = $('canvas'), BUILD = '1415afb22f13';
 const msg = t => { $('msg').textContent = t; };
 let M, running = false, over = false, audio;
 
@@ -107,7 +107,7 @@ function pcPick() {
 /* ---- what the game asks for */
 const hooks = {
   afFullscreen() { if (document.fullscreenElement) document.exitFullscreen(); else full(); },
-  afOpen(u) { const w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch { } return; } const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = u; note('Open: ', a); },
+  afOpen(u) { const w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch { } return; } const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = u.split('#')[0]; note('Open: ', a); },
   afBox(t, s) { if (/crash/.test(t)) dead(s); else box(t, s); },
   afQuit(reload) { over = true; flush(true); if (reload) location.reload(); else box('AlterFive GDPS', 'Your game is saved. You can close this tab.', [['Play again', () => location.reload()]]); },
   afPick(title, ext, buf, flag) {
