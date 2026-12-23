@@ -14,6 +14,7 @@ Controls: mouse click / Space / Up / W / ; / 6 / 7 = jump    Esc = back or pause
           Space also resumes from the in-level pause menu; leaving a level asks you to confirm (see Confirm Exit)
           Tab opens the Options window from anywhere (a level is paused first); Tab again closes it
           R = restart the level    Ctrl+P on the main menu = birds
+          F12 (Fn+F12 on most Mac keyboards) = save a screenshot in the AlterFive folder in your Pictures folder
           Mouse wheel = scroll lists
           Practice mode: Z = place a checkpoint    X = delete the last one
           Practice mode in your own editor levels plays the level's music in sync
@@ -85,6 +86,7 @@ Editor: the Edit tab has three pages. The second ends with four smaller arrows t
   the third has the flips, the 90 and 45 degree rotations and FREE.
 Editor: the grid goes six blocks under the ground, and objects can be placed and moved down there.
 The game keeps running in the background (another window in front, minimized): music and levels don't pause.
+While it is minimized it makes no sound.
 v1.4.1's own additions: Map Packs on the Create screen (the packs come from the server), and a slab tab in the
   editor's build menu. Your stars are checked with the server when the game starts, when the Create screen opens and
   after you claim a Map Pack: rerated levels and packs count at their stars now, deleted ones not at all.

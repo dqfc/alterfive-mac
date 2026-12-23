@@ -41,11 +41,13 @@ static int mus_fill(void){/* decode next few frames */
   if(mu.skip){u32 k=mu.skip<got?mu.skip:got;mu.skip-=k;got-=k;memmove(mu.pcm,mu.pcm+k*mu.ch,got*2*mu.ch);}
   if(got){mu.have=got;return 1;}}return 0;}
 static void mus_seek(double t){if(!mu.nfr)return;double f=t*mu.rate;if(f<0)f=0;u32 k=(u32)(f/mu.spf);if(k>=mu.nfr)k=mu.nfr-1;u32 pre=k<4?k:4;mu.cur=k-pre;mu.skip=(u32)(f-(double)mu.cur*mu.spf);mu.have=0;mu.pos=0;}
-extern volatile LONG crashed;
+extern volatile LONG crashed;int minimized(void);
+/* Minimized: silent, but everything plays on, so the music is still in time with the level when the window comes back. The change
+   is spread over one block, to not click. */
 static void mix(s16*o){if(crashed){memset(o,0,BL*4);return;}float b[BL*2];memset(b,0,sizeof b);EnterCriticalSection(&cs);
  if(mu.on&&!mu.paused){double st=(double)mu.rate/RATE;for(int i=0;i<BL;i++){while(mu.pos>=mu.have){mu.pos-=mu.have;if(!mus_fill()){mu.on=0;break;}}if(!mu.on)break;u32 p=(u32)mu.pos,q=p+1<mu.have?p+1:p;float f=(float)(mu.pos-p);int R_=mu.ch-1;b[2*i]+=(mu.pcm[p*mu.ch]*(1-f)+mu.pcm[q*mu.ch]*f)*musvol;b[2*i+1]+=(mu.pcm[p*mu.ch+R_]*(1-f)+mu.pcm[q*mu.ch+R_]*f)*musvol;mu.pos+=st;}}
  for(int k=0;k<32;k++){Voice*v=&vc[k];if(!v->s||v->paused)continue;float gl=v->gain*fxvol*(v->pan>0?1-v->pan:1),gr=v->gain*fxvol*(v->pan<0?1+v->pan:1);for(int i=0;i<BL;i++){if(v->pos>=v->s->n){if(v->loop)v->pos=0;else{v->s=0;break;}}u32 p=(u32)v->pos;b[2*i]+=v->s->pcm[p*v->s->ch]*gl;b[2*i+1]+=v->s->pcm[p*v->s->ch+v->s->ch-1]*gr;v->pos+=v->step;}}
- LeaveCriticalSection(&cs);for(int i=0;i<BL*2;i++)o[i]=b[i]>32767?32767:b[i]<-32768?-32768:(s16)b[i];}
+ LeaveCriticalSection(&cs);static float g=1;float t=minimized()?0:1,d=(t-g)/(BL*2);for(int i=0;i<BL*2;i++){float s=b[i]>32767?32767:b[i]<-32768?-32768:b[i];o[i]=(s16)(s*(g+d*(i+1)));}g=t;}
 static double peak;double audio_peak(void){double p=peak;peak=0;return p;}
 #ifdef _WIN32
 static HWAVEOUT wo;static HANDLE ev;

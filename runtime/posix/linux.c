@@ -5,9 +5,10 @@
 #include <libavcodec/avcodec.h>
 #include <semaphore.h>
 void logf_(const char*,...);int plat_w=1280,plat_h=720;static SDL_Window*w;static SDL_GLContext gc;
-void plat_gl(int vs){SDL_GL_MakeCurrent(w,gc);SDL_GL_SetSwapInterval(vs);}void plat_swap(void){SDL_GL_SwapWindow(w);}void*plat_proc(const char*n){return SDL_GL_GetProcAddress(n);}int plat_screen_h(void){return 720;}int plat_minimized(void){return 0;}
-void plat_fullscreen(void){}void plat_test(const char*s){}void plat_url(const char*u){logf_("would open %s",u);}void plat_box(const char*t,const char*s){fprintf(stderr,"[%s] %s\n",t,s);}int plat_pick(int s,const char*t,const char*e,const char*n,char*o,int k){return 0;}
+void plat_gl(int vs){SDL_GL_MakeCurrent(w,gc);SDL_GL_SetSwapInterval(vs);}void plat_swap(void){SDL_GL_SwapWindow(w);}void*plat_proc(const char*n){return SDL_GL_GetProcAddress(n);}int plat_screen_h(void){return 720;}static int mini;int plat_minimized(void){return mini;}
+void plat_fullscreen(void){}void plat_test(const char*s){if(!strcmp(s,"min"))mini=1;if(!strcmp(s,"restore"))mini=0;}void plat_url(const char*u){logf_("would open %s",u);}void plat_box(const char*t,const char*s){fprintf(stderr,"[%s] %s\n",t,s);}int plat_pick(int s,const char*t,const char*e,const char*n,char*o,int k){return 0;}
 int plat_fetch(const char*u,char*out,int n){char c[600];snprintf(c,sizeof c,"curl -fsSL --max-time 15 '%s'",u);FILE*f=popen(c,"r");out[0]=0;if(!f)return 0;int k=fread(out,1,n-1,f);out[k>0?k:0]=0;return pclose(f)==0;}
+void plat_pictures(char*p,int n){const char*h=getenv("HOME");snprintf(p,n,"%s/Pictures",h?h:".");}
 void plat_ini(char*p,int n){extern char exe_dir[];snprintf(p,n,"%s/config.ini",exe_dir);}
 unsigned char*plat_text(const char*s,const char*font,int size,int bold,int al,int va,int*pw,int*ph){cairo_surface_t*q=cairo_image_surface_create(CAIRO_FORMAT_A8,1,1);cairo_t*c=cairo_create(q);cairo_text_extents_t e;cairo_select_font_face(c,"sans",0,bold);cairo_set_font_size(c,size);cairo_text_extents(c,s,&e);int W=*pw?*pw:(int)e.x_advance+2,H=*ph?*ph:size*5/4+1;cairo_destroy(c);cairo_surface_destroy(q);
  q=cairo_image_surface_create(CAIRO_FORMAT_A8,W,H);c=cairo_create(q);cairo_select_font_face(c,"sans",0,bold);cairo_set_font_size(c,size);cairo_move_to(c,al==2?(W-e.x_advance)/2:al==1?W-e.x_advance:0,size);cairo_show_text(c,s);cairo_surface_flush(q);unsigned char*o=lo_malloc(W*H),*d=cairo_image_surface_get_data(q);int st=cairo_image_surface_get_stride(q);for(int y=0;y<H;y++)memcpy(o+y*W,d+y*st,W);cairo_destroy(c);cairo_surface_destroy(q);*pw=W;*ph=H;return o;}

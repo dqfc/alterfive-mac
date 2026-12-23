@@ -222,8 +222,37 @@ static void cps_key_down(int k){k&=255;if(cps_key[k]||!level_in_front())return;c
 static void cps_key_up(int k){k&=255;if(!cps_key[k])return;cps_key[k]=0;cps_keys--;}
 static void cps_keys_clear(void){memset(cps_key,0,sizeof cps_key);cps_keys=0;}
 static int cps_draw(int x,int top,int h){static Lbl L;static u32 last_pl;u32 pl=child_of(M32(director()+0x70),G__ZTV9PlayLayer);if(pl!=last_pl){last_pl=pl;cps_reset();}if(!pl)return 0;char b[48];snprintf(b,sizeof b,"%d/%d/%d CPS",cps_now(now_s()),cps_max,cps_total);return lbl_draw(&L,b,cps_held()?0x00ff00:0xffffff,x,top,h);}
+/* ---- F12: a picture of the game as it is in the window (counters included, black bars left out), saved as a PNG in the user's
+   Pictures\AlterFive. Read before the frame is shown, then packed and written on a thread, so that the game does not stop for it. */
+static int want_shot;static volatile LONG shots;char*zip(const void*in,u32 n,u32*size,int level,int wbits);FARPROC zf(const char*n);
+typedef struct{u8*px;int w,h;FILE*f;char path[1400];}Shot;
+static void mkdir8(const char*p){wchar_t b[1400];if(MultiByteToWideChar(CP_UTF8,0,p,-1,b,1400))CreateDirectoryW(b,0);}
+static void be32(u8*p,u32 v){p[0]=v>>24;p[1]=v>>16;p[2]=v>>8;p[3]=v;}
+static int chunk(FILE*f,const char*id,const void*d,u32 n){u8 h[8],e[4];be32(h,n);memcpy(h+4,id,4);u32(__cdecl*crc)(u32,const u8*,u32)=(void*)zf("crc32");
+ u32 c=crc(0,h+4,4);if(n)c=crc(c,d,n);be32(e,c);return fwrite(h,1,8,f)==8&&fwrite(d,1,n,f)==n&&fwrite(e,1,4,f)==4;}
+static DWORD WINAPI shot_thread(void*a){Shot*s=a;u32 l=s->w*3,n=0;int ok=0;u8*raw=malloc((l+1)*s->h),*q=raw;char*z=0;
+ if(raw){for(int r=0;r<s->h;r++){const u8*p=s->px+(s->h-1-r)*l;*q++=r?2:0;for(u32 i=0;i<l;i++)*q++=r?p[i]-p[i+l]:p[i];}z=zip(raw,q-raw,&n,5,15);}   /* rows bottom up in p; each as the difference to the one above it */
+ if(z){u8 h[13]={0};be32(h,s->w);be32(h+4,s->h);h[8]=8;h[9]=2;ok=fwrite("\x89PNG\r\n\x1a\n",1,8,s->f)==8&&chunk(s->f,"IHDR",h,13)&&chunk(s->f,"IDAT",z,n)&&chunk(s->f,"IEND","",0);}
+ if(fclose(s->f))ok=0;if(!ok){wchar_t b[1400];if(MultiByteToWideChar(CP_UTF8,0,s->path,-1,b,1400))_wremove(b);}
+ LOG("screenshot %dx%d %s: %s",s->w,s->h,ok?"saved":"could not be written",s->path);free(z);free(raw);free(s->px);free(s);__sync_sub_and_fetch(&shots,1);return 0;}
+static void shot_take(int x,int y,int w,int h){if(w<16||h<16||shots>=4)return;Shot*s=calloc(1,sizeof*s);u8*px=malloc(w*h*3);char d[1100]="";if(!s||!px){free(s);free(px);return;}
+#ifdef _WIN32
+ wchar_t b[MAX_PATH];if(!SHGetFolderPathW(0,CSIDL_PROFILE,0,0,b)&&WideCharToMultiByte(CP_UTF8,0,b,-1,d,1000,0,0))strcat(d,"\\Pictures");else*d=0;
+#else
+ plat_pictures(d,1000);
+#endif
+ if(*d){mkdir8(d);strcat(d,SEP "AlterFive");mkdir8(d);SYSTEMTIME t;GetLocalTime(&t);
+  for(int i=1;i<100;i++){char no[8]="";if(i>1)snprintf(no,sizeof no,"_%d",i);snprintf(s->path,sizeof s->path,"%s" SEP "AlterFive_%04d-%02d-%02d_%02d-%02d-%02d%s.png",d,t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,no);
+   FILE*o=u8open(s->path,"rb");if(o){fclose(o);continue;}s->f=u8open(s->path,"wb");break;}}
+ if(!s->f){LOG("screenshot: no file could be made in %s",*d?d:"the Pictures folder");free(s);free(px);return;}
+ int pa;glGetIntegerv(GL_PACK_ALIGNMENT,&pa);bindfb(0x8CA8,0);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(x,y,w,h,GL_RGB,GL_UNSIGNED_BYTE,px);glPixelStorei(GL_PACK_ALIGNMENT,pa);
+ s->px=px;s->w=w;s->h=h;__sync_add_and_fetch(&shots,1);HANDLE t=CreateThread(0,1<<20,shot_thread,s,0,0);
+#ifdef _WIN32
+ if(t)CloseHandle(t);
+#endif
+ if(!t)shot_thread(s);}
 static char wshot[128];
-static void present(void){int x,y,w,h;box(&x,&y,&w,&h);int sc=glIsEnabled(GL_SCISSOR_TEST);if(sc)glDisable(GL_SCISSOR_TEST);bindfb(0x8CA8,fbo);bindfb(0x8CA9,0);if(x||y){float c[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,c);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glClearColor(c[0],c[1],c[2],c[3]);}blit(0,0,W,H_,x,y,x+w,y+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);{int top=y+h;if(show_fps)top-=fps_draw(x,top,h);if(show_cps)cps_draw(x,top,h);}if(wshot[0]){bindfb(0x8CA8,0);u8*b=malloc(cw*ch_*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,cw,ch_,GL_RGB,GL_UNSIGNED_BYTE,b);FILE*o=fopen(wshot,"wb");if(o){fprintf(o,"P6\n%d %d\n255\n",cw,ch_);for(int r=ch_-1;r>=0;r--)fwrite(b+r*cw*3,3,cw,o);fclose(o);}free(b);wshot[0]=0;}SWAP();bindfb(0x8D40,fbo);if(sc)glEnable(GL_SCISSOR_TEST);}
+static void present(void){int x,y,w,h;box(&x,&y,&w,&h);int sc=glIsEnabled(GL_SCISSOR_TEST);if(sc)glDisable(GL_SCISSOR_TEST);bindfb(0x8CA8,fbo);bindfb(0x8CA9,0);if(x||y){float c[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,c);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glClearColor(c[0],c[1],c[2],c[3]);}blit(0,0,W,H_,x,y,x+w,y+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);{int top=y+h;if(show_fps)top-=fps_draw(x,top,h);if(show_cps)cps_draw(x,top,h);}if(want_shot){want_shot=0;shot_take(x,y,w,h);}if(wshot[0]){bindfb(0x8CA8,0);u8*b=malloc(cw*ch_*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,cw,ch_,GL_RGB,GL_UNSIGNED_BYTE,b);FILE*o=fopen(wshot,"wb");if(o){fprintf(o,"P6\n%d %d\n255\n",cw,ch_);for(int r=ch_-1;r>=0;r--)fwrite(b+r*cw*3,3,cw,o);fclose(o);}free(b);wshot[0]=0;}SWAP();bindfb(0x8D40,fbo);if(sc)glEnable(GL_SCISSOR_TEST);}
 /* ---- input */
 static void touch(int t,int id,float x,float y){JArr ia={&id,1},xa={&x,1},ya={&y,1};u32 e=(u32)&env_;
  if(t==0)guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesBegin,5,e,1,id,f2u(x),f2u(y));else if(t==2)guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesEnd,5,e,1,id,f2u(x),f2u(y));
@@ -694,15 +723,15 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){float x,y;if(ready
 #ifdef AF_OWNER
   if(!kbd&&(w==VK_F6||w==VK_F7)){if(!(l&1<<30)){if(w==VK_F6)owner_complete();else owner_stars(HELD(VK_SHIFT)?100:10);}return 0;}
 #endif
-  if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(w==VK_TAB){if(!(l&1<<30)&&!kbd)tab_options();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
+  if(w==VK_F12){if(!(l&1<<30))want_shot=1;}else if(w==VK_F11){if(!(l&1<<30))toggle_fs();}else if(w==VK_ESCAPE){if(!(l&1<<30))escape();}else if(w==VK_TAB){if(!(l&1<<30)&&!kbd)tab_options();}else if(!kbd&&editor_key(w,l>>30&1)){}else if(!kbd&&!HELD(VK_CONTROL)&&(l>>30&1?w=='Z'||w=='X':checkpoint_key(w))){}else if(!kbd&&w=='R'){if(!(l&1<<30)&&!HELD(VK_CONTROL))restart_level();}else if(!kbd&&jumpkey(w)&&!(l&1<<30)){cps_key_down(w);if(w!=VK_SPACE||!unpause()&&!space_key())jump_down(w);}return 0;
  case WM_KEYUP:jump_up(w);cps_key_up(w);return 0;case WM_SYSKEYDOWN:if(w==VK_RETURN){toggle_fs();return 0;}if((w=='Q'||w=='E'||w=='D')&&!kbd&&editor_key(w,l>>30&1))return 0;break;
  case WM_SYSCHAR:if(strchr("qedQED\r",(int)w))return 0;break;case WM_SYSCOMMAND:if((w&0xfff0)==SC_KEYMENU&&!l)return 0;break;   /* releasing Alt must not open the window menu */
  case WM_CHAR:if(kbd){if(w==8)back();else if(w==13)type("\n");else if(w>=32&&w<127){char s[2]={(char)w,0};type(s);}}return 0;
  /* another window in front (Alt+Tab, a click elsewhere, minimized) keeps the game running, music and level included: only
-    the keys and buttons held are let go. The game's own pause for the background (nativeOnPause) is left for closing. */
+    the keys and buttons held are let go, and minimized there is no sound (minimized() in audio.c). The game's own pause for the background (nativeOnPause) is left for closing. */
  case WM_ACTIVATE:{int a=LOWORD(w)!=WA_INACTIVE;if(a!=active){active=a;if(!a){jump_clear();cps_keys_clear();}}break;}}
  if(m==WM_SIZE){cw=LOWORD(l);ch_=HIWORD(l);if(!cw||!ch_)cw=ch_=1;return 0;}if(m==WM_CLOSE){quit=1;return 0;}if(m==WM_ERASEBKGND)return 1;return DefWindowProcW(h,m,w,l);}
-/* ---- scripted testing: AF_SCRIPT=file with "<frame> tap x y | down x y | up x y | shot name | key n | text s | wheel x y delta ctrl | jump 0/1 | vk code | quit" */
+/* ---- scripted testing: AF_SCRIPT=file with "<frame> tap x y | down x y | up x y | shot name | key n | text s | wheel x y delta ctrl | jump 0/1 | vk code | min 1/0 | quit" */
 static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[256];if(!init){init=1;char*p=getenv("AF_SCRIPT");if(p)f=fopen(p,"r");}static int rel=-1;static float rx,ry;if(rel==fr){touch(2,0,rx,ry);rel=-1;}
  while(f){if(nf<0){if(!fgets(ln,sizeof ln,f)){fclose(f);f=0;return;}if(sscanf(ln,"%d",&nf)!=1){nf=-1;continue;}}if(nf>fr)return;char op[32]="",a[128]="";float x=0,y=0;sscanf(ln,"%*d %31s %127[^\r\n]",op,a);sscanf(a,"%f %f",&x,&y);nf=-1;LOG("script %d %s %s",fr,op,a);
   if(!strcmp(op,"tap")){touch(0,0,x,y);rel=fr+4;rx=x;ry=y;}if(!strcmp(op,"down"))touch(0,0,x,y);if(!strcmp(op,"move"))touch(1,0,x,y);if(!strcmp(op,"up"))touch(2,0,x,y);if(!strcmp(op,"key"))key(atoi(a));if(!strcmp(op,"text"))for(char*q=a;*q;q++){char s[2]={*q,0};type(s);}if(!strcmp(op,"wheel")){float d=0,ct=0;sscanf(a,"%*f %*f %f %f",&d,&ct);wheel((int)d,x,y,ct!=0);}if(!strcmp(op,"jump")){if(atoi(a))jump_down(1);else jump_up(1);}if(!strcmp(op,"kd"))PostMessageW(win,WM_KEYDOWN,atoi(a),0);if(!strcmp(op,"ku"))PostMessageW(win,WM_KEYUP,atoi(a),0xC0000000);if(!strcmp(op,"vk")){PostMessageW(win,WM_KEYDOWN,atoi(a),0);PostMessageW(win,WM_KEYUP,atoi(a),0);}if(!strcmp(op,"quit"))quit=1;
@@ -710,18 +739,24 @@ static void script(int fr){static FILE*f;static int init,nf=-1;static char ln[25
   if(!strcmp(op,"sys"))plat_test(a);   /* real system events, see mac.m */
   if(!strcmp(op,"fs"))toggle_fs();
 #endif
+  if(!strcmp(op,"min"))
+#ifdef _WIN32
+   ShowWindow(win,atoi(a)?SW_MINIMIZE:SW_RESTORE);
+#else
+   plat_test(atoi(a)?"min":"restore");
+#endif
   if(!strcmp(op,"peak"))LOG("audio peak %.0f",audio_peak());
   if(!strcmp(op,"wshot"))snprintf(wshot,sizeof wshot,"%s",a);   /* the whole window, corner counters included */
   if(!strcmp(op,"shot")){u8*b=malloc(W*H_*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,W,H_,GL_RGB,GL_UNSIGNED_BYTE,b);FILE*o=fopen(a,"wb");if(o){fprintf(o,"P6\n%d %d\n255\n",W,H_);for(int r=H_-1;r>=0;r--)fwrite(b+r*W*3,3,W,o);fclose(o);}free(b);}}}
 #ifdef _WIN32
 static LONG WINAPI seh(EXCEPTION_POINTERS*e){fatal("Exception %08lx at %p accessing %08lx (near %s)",e->ExceptionRecord->ExceptionCode,e->ExceptionRecord->ExceptionAddress,e->ExceptionRecord->NumberParameters>1?e->ExceptionRecord->ExceptionInformation[1]:0,cur?sym_at(cur->r[14]):"?");return 1;}
-#define MINIMIZED() IsIconic(win)
+int minimized(void){return IsIconic(win);}
 int WINAPI WinMain(HINSTANCE hi,HINSTANCE p,LPSTR cmd,int show){wchar_t b[1024];GetModuleFileNameW(0,b,1024);*wcsrchr(b,'\\')=0;WideCharToMultiByte(CP_UTF8,0,b,-1,exe_dir,1024,0,0);
  SHGetFolderPathW(0,CSIDL_LOCAL_APPDATA,0,0,b);wcscat(b,L"\\AlterFiveGDPS");CreateDirectoryW(b,0);WideCharToMultiByte(CP_UTF8,0,b,-1,save_dir,1024,0,0);
  SetUnhandledExceptionFilter(seh);SetProcessDPIAware();timeBeginPeriod(1);WSADATA wd;WSAStartup(0x202,&wd);CoInitialize(0);
  wchar_t ini[1100];MultiByteToWideChar(CP_UTF8,0,exe_dir,-1,ini,1000);wcscat(ini,L"\\config.ini");
 #else
-#define MINIMIZED() plat_minimized()
+int minimized(void){return plat_minimized();}
 static wchar_t*ini_;
 void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*sizeof*w);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1100);cur=0;ini_=w;}const wchar_t*ini=ini_;
 #endif
@@ -760,4 +795,5 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
   {static int n;n++;QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t-t0>=10){LOG("%.1f fps, %.2f ms/frame in game code",n/(t-t0),work/n*1000);t0=t;work=0;n=0;}}
   double iv=active||interval>1.0/60?interval:1.0/60;   /* in the background 60 is plenty */
   if(iv>0){next+=iv;for(;;){QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t>next+0.1)next=t;if(t>=next-0.0005)break;Sleep(next-t>0.002?1:0);}}}
+ for(int i=0;i<500&&shots;i++)Sleep(10);   /* a screenshot still being written */
  LOG("closing");guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);update_at_exit();LOG("bye");TerminateProcess(GetCurrentProcess(),0);}

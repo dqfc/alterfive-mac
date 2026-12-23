@@ -15,7 +15,7 @@ int plat_w=1280,plat_h=720;static NSWindow*win;static NSOpenGLContext*ctx;static
 #define POST(m,w,l) PostMessageW(0,m,(WPARAM)(w),(LPARAM)(l))
 /* ---- keys */
 static const char codes[]="asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.";   /* US positions, for layouts without Latin letters */
-static int vkey(NSEvent*e){int k=[e keyCode];switch(k){case 49:return VK_SPACE;case 48:return VK_TAB;case 53:return VK_ESCAPE;case 51:return VK_BACK;case 117:return VK_DELETE;case 36:case 76:return VK_RETURN;case 123:return VK_LEFT;case 124:return VK_RIGHT;case 125:return VK_DOWN;case 126:return VK_UP;case 103:return VK_F11;}
+static int vkey(NSEvent*e){int k=[e keyCode];switch(k){case 49:return VK_SPACE;case 48:return VK_TAB;case 53:return VK_ESCAPE;case 51:return VK_BACK;case 117:return VK_DELETE;case 36:case 76:return VK_RETURN;case 123:return VK_LEFT;case 124:return VK_RIGHT;case 125:return VK_DOWN;case 126:return VK_UP;case 103:return VK_F11;case 111:return VK_F12;}
  NSString*s=[e charactersIgnoringModifiers];unichar c=[s length]?[s characterAtIndex:0]:0;if((!c||c>126)&&k<(int)sizeof codes-1)c=codes[k];
  if(k>=18&&k<=29&&k!=24&&k!=27)c=codes[k];   /* the number row, also with Shift and on layouts that need Shift for digits */
  if(c>='a'&&c<='z')return c-32;if((c>='A'&&c<='Z')||(c>='0'&&c<='9'))return c;if(c==';'||c==':')return VK_OEM_1;return 0;}
@@ -68,6 +68,7 @@ int plat_pick(int save,const char*title,const char*ext,const char*name,char*out,
  on_main(^{NSAutoreleasePool*p=[NSAutoreleasePool new];NSSavePanel*w=save?[NSSavePanel savePanel]:[NSOpenPanel openPanel];[w setTitle:[NSString stringWithUTF8String:title]];[w setMessage:[NSString stringWithUTF8String:title]];
   NSString*e=[NSString stringWithUTF8String:ext];[w setAllowedFileTypes:strcmp(ext,"afsave")?[NSArray arrayWithObject:e]:[NSArray arrayWithObjects:e,@"zip",nil]];if(save){[w setNameFieldStringValue:[NSString stringWithUTF8String:name]];[w setCanCreateDirectories:YES];}
   if([w runModal]==NSFileHandlingPanelOKButton){const char*f=[[[w URL]path]fileSystemRepresentation];if(f&&strlen(f)<(size_t)n){strcpy(out,f);ok=1;}}[win makeKeyAndOrderFront:nil];[p drain];});return ok;}
+void plat_pictures(char*p,int n){NSAutoreleasePool*o=[NSAutoreleasePool new];NSArray*a=NSSearchPathForDirectoriesInDomains(NSPicturesDirectory,NSUserDomainMask,YES);const char*s=[a count]?[[a objectAtIndex:0]fileSystemRepresentation]:0;if(s&&strlen(s)<(size_t)n)strcpy(p,s);else*p=0;[o drain];}
 void plat_ini(char*p,int n){snprintf(p,n,"%s/config.ini",save_dir);if(!access(p,F_OK))return;char q[1100];snprintf(q,sizeof q,"%s/config.ini",exe_dir);FILE*f=fopen(q,"rb"),*g=f?fopen(p,"wb"):0;char b[4096];size_t k;while(g&&(k=fread(b,1,sizeof b,f))>0)fwrite(b,1,k,g);if(f)fclose(f);if(g)fclose(g);}
 unsigned char*plat_text(const char*s,const char*font,int size,int bold,int al,int va,int*pw,int*ph){unsigned char*o=0;NSAutoreleasePool*pool=[NSAutoreleasePool new];
  NSString*str=[NSString stringWithUTF8String:s],*fn=[NSString stringWithUTF8String:font];if(!str)str=@"";if(!fn)fn=@"Arial";if(size<1)size=1;
@@ -99,6 +100,7 @@ void plat_test(const char*t){char*s=strdup(t);dispatch_async(dispatch_get_main_q
  if(sscanf(s,"key %d %7s %d %x",&k,c,&d,&m)>=3){NSString*ch=strcmp(c,"-")?[NSString stringWithUTF8String:c]:@" ";[NSApp postEvent:[NSEvent keyEventWithType:d?NSKeyDown:NSKeyUp location:NSZeroPoint modifierFlags:m timestamp:now windowNumber:n context:nil characters:ch charactersIgnoringModifiers:ch isARepeat:NO keyCode:k] atStart:NO];}
  if(sscanf(s,"click %d %d",&w,&h)==2)for(int i=0;i<2;i++)[NSApp postEvent:[NSEvent mouseEventWithType:i?NSLeftMouseUp:NSLeftMouseDown location:NSMakePoint(w,h) modifierFlags:0 timestamp:now windowNumber:n context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
  if(sscanf(s,"size %d %d",&w,&h)==2)[win setContentSize:NSMakeSize(w,h)];
+ if(!strcmp(s,"min"))[win miniaturize:nil];if(!strcmp(s,"restore"))[win deminiaturize:nil];
  if(!strcmp(s,"front"))[win makeKeyAndOrderFront:nil];logf_("  [%s] key window %d, picture %dx%d, full screen %d",s,[win isKeyWindow],plat_w,plat_h,([win styleMask]&NSFullScreenWindowMask)!=0);free(s);});}
 /* ---- start */
 static NSMenuItem*item(NSMenu*m,NSString*t,SEL a,NSString*k){NSMenuItem*i=[m addItemWithTitle:t action:a keyEquivalent:k];return i;}

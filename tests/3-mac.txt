@@ -25,8 +25,15 @@
 1600 sys key 126 - 1 0
 1606 sys key 126 - 0 0
 1625 shot e-level.ppm
+1628 sys key 111 - 1 0
+1632 sys key 111 - 0 0
 1640 peak
-1650 sys key 53 - 1 0
-1654 sys key 53 - 0 0
-1720 shot f-pause.ppm
-1740 quit
+1650 min 1
+1770 peak
+1800 peak
+1810 min 0
+1930 peak
+1940 sys key 53 - 1 0
+1944 sys key 53 - 0 0
+2010 shot f-pause.ppm
+2030 quit

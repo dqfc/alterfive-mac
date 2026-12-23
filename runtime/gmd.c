@@ -16,8 +16,9 @@ static char*unzip(const u8*in,u32 n,u32*size){ZS s;memset(&s,0,sizeof s);Buf b={
  if(((int __cdecl(*)(ZS*,int,const char*,int))zf("inflateInit2_"))(&s,47,"1.2.11",sizeof s))return 0;int r;
  do{s.out=t;s.nout=sizeof t;r=((int __cdecl(*)(ZS*,int))zf("inflate"))(&s,0);if((r!=0&&r!=1)||b.n>MAXF||!put(&b,t,sizeof t-s.nout)){r=-1;break;}}while(r!=1&&(s.nin||!s.nout));
  ((int __cdecl(*)(ZS*))zf("inflateEnd"))(&s);if(r!=1){free(b.p);return 0;}*size=b.n;return b.p;}
-static char*zip(const char*in,u32 n,u32*size){ZS s;memset(&s,0,sizeof s);u32 cap=n+n/1000+200;u8*o=malloc(cap);if(!o)return 0;s.in=(u8*)in;s.nin=n;s.out=o;s.nout=cap;
- int r=((int __cdecl(*)(ZS*,int,int,int,int,int,const char*,int))zf("deflateInit2_"))(&s,9,8,31,8,0,"1.2.11",sizeof s);if(r){free(o);return 0;}
+/* wbits: 31 = gzip, 15 = zlib (the screenshots in main.c) */
+char*zip(const void*in,u32 n,u32*size,int level,int wbits){ZS s;memset(&s,0,sizeof s);u32 cap=n+n/1000+200;u8*o=malloc(cap);if(!o)return 0;s.in=(u8*)in;s.nin=n;s.out=o;s.nout=cap;
+ int r=((int __cdecl(*)(ZS*,int,int,int,int,int,const char*,int))zf("deflateInit2_"))(&s,level,8,wbits,8,0,"1.2.11",sizeof s);if(r){free(o);return 0;}
  r=((int __cdecl(*)(ZS*,int))zf("deflate"))(&s,4);((int __cdecl(*)(ZS*))zf("deflateEnd"))(&s);if(r!=1){free(o);return 0;}*size=s.tout;return(char*)o;}
 static u8*unb64(const char*s,u32*size){u32 n=strlen(s),k=0,v=0,bits=0;u8*o=malloc(n*3/4+4);if(!o)return 0;
  for(;*s;s++){int c=*s,d;if(c>='A'&&c<='Z')d=c-'A';else if(c>='a'&&c<='z')d=c-'a'+26;else if(c>='0'&&c<='9')d=c-'0'+52;else if(c=='-'||c=='+')d=62;else if(c=='_'||c=='/')d=63;else if(c=='=')break;else if(c<=32)continue;else{free(o);return 0;}
@@ -78,7 +79,7 @@ const char*gmd_read(const wchar_t*file,Gmd*g,int(*known)(int),int songs){
  free(s);free(x);return err;}
 static int text(Buf*b,const char*s){for(;*s;s++){const char*e=*s=='&'?"&amp;":*s=='<'?"&lt;":*s=='>'?"&gt;":*s=='"'?"&quot;":0;if(e?!puts_(b,e):!put(b,s,1))return 0;}return 1;}
 const char*gmd_write(const wchar_t*file,const char*name,const char*desc,const char*by,const char*level,int song){
- u32 n;char*z=strncmp(level,"H4sI",4)?zip(level,strlen(level),&n):0;Buf b={0};char t[64];
+ u32 n;char*z=strncmp(level,"H4sI",4)?zip(level,strlen(level),&n,9,31):0;Buf b={0};char t[64];
  puts_(&b,"<?xml version=\"1.0\"?><plist version=\"1.0\" gjver=\"2.0\"><dict><k>kCEK</k><i>4</i><k>k2</k><s>");text(&b,name);
  if(*desc){puts_(&b,"</s><k>k3</k><s>");put64(&b,(u8*)desc,strlen(desc));}puts_(&b,"</s><k>k4</k><s>");if(z)put64(&b,(u8*)z,n);else puts_(&b,level);puts_(&b,"</s>");
  if(*by){puts_(&b,"<k>k5</k><s>");text(&b,by);puts_(&b,"</s>");}
