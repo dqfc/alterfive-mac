@@ -1,33 +1,61 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>AlterFive GDPS</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><meta name="theme-color" content="#0b3a8f">
+<html lang="en"><head><meta charset="utf-8"><title>AlterFive GDPS: 1.5 Reimagined</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><meta name="theme-color" content="#0b0d10">
 <link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
 <style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden;font:16px/1.45 system-ui,Roboto,Arial,sans-serif;color:#fff}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#c5c5c9}
 canvas{display:block;width:100vw;height:100vh;outline:0;touch-action:none;user-select:none}
-.over{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;background:#071d47}
-[hidden]{display:none!important}.over.dim{background:#000c}.over img{width:112px;height:112px;border-radius:22px}
-h1{margin:0;font-size:28px}p{margin:0;max-width:520px;color:#c9d8f5;white-space:pre-wrap;overflow-wrap:anywhere}
-.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
-button{font:600 17px system-ui,Roboto,Arial,sans-serif;color:#fff;background:#2f7bea;border:0;border-radius:10px;padding:12px 26px;cursor:pointer}
-button.b{background:#33496f}button:focus-visible{outline:3px solid #fff}
-#cfg:has(~#box:not([hidden])){visibility:hidden}.set{display:grid;gap:12px;width:min(420px,88vw)}.set label{display:flex;justify-content:space-between;align-items:center;gap:16px;text-align:left}
-select{font:16px system-ui,Roboto,Arial,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid #6f8bc0;background:#10264f;color:#fff}input[type=checkbox]{width:24px;height:24px;accent-color:#5fd34f}
-progress{width:min(360px,80vw);height:10px;accent-color:#5fd34f}
-#note{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:90vw;background:#10264fee;border-radius:10px;padding:10px 16px;font-size:14px}#note[hidden]{display:none}#note a{color:#9cc4ff}
+.over{position:fixed;inset:0;display:flex;overflow:auto;padding:16px;box-sizing:border-box;background:#0b0d10}
+[hidden]{display:none!important}
+.over.dim{background:#0b0d10d9}
+.box{margin:auto;width:100%;max-width:680px;box-sizing:border-box;padding:45px 55px;background:#12151c;border:1px solid #17a2b8;box-shadow:0 0 25px rgba(23,162,184,.15)}
+.header-container{display:flex;align-items:center;gap:20px;margin-bottom:16px}
+.server-icon{width:68px;height:68px;border:1px solid #ff9900;object-fit:cover;flex-shrink:0}
+h1{font-size:1.5rem;color:#17a2b8;margin:0 0 6px}
+.tagline{font-size:.95rem;color:#ff9900;margin:0;font-weight:bold}
+p{color:#9ba3af;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.desc{font-size:.95rem;margin:0 0 24px}
+.tagline{white-space:normal}
+hr{border:none;border-top:1px solid #21262d;margin:0 0 24px}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+button{font:inherit;font-size:1rem;color:#17a2b8;background:transparent;border:1px solid #17a2b8;border-radius:0;padding:10px 22px;cursor:pointer}
+button:not(.b){background:#17a2b8;color:#0b0d10;font-weight:bold}
+button:hover{text-decoration:underline}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #ff9900;outline-offset:2px}
+#cfg:has(~#box:not([hidden])){visibility:hidden}
+.set{display:grid;gap:12px}
+.set label{display:flex;justify-content:space-between;align-items:center;gap:16px}
+select{font:inherit;padding:8px 10px;border-radius:0;border:1px solid #21262d;background:#0b0d10;color:#c5c5c9;min-width:0}
+input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:#17a2b8}
+progress{display:block;width:100%;height:10px;accent-color:#17a2b8}
+#go{margin-top:16px}
+#bt{margin-bottom:16px}
+#note{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:max-content;max-width:90vw;box-sizing:border-box;background:#12151c;border:1px solid #17a2b8;padding:10px 16px;font-size:.9rem}
+a{color:#17a2b8;text-decoration:none}
+a:hover{text-decoration:underline}
+@media (max-width:520px){.box{padding:28px 22px}}
 </style></head><body>
 <canvas id="canvas" tabindex="0"></canvas>
-<div class="over" id="start"><img src="icon.png" alt=""><h1>AlterFive GDPS</h1><p id="msg">Loading...</p><progress id="bar" max="1" value="0"></progress>
-<div class="row" id="go" hidden><button id="full">Play full screen</button><button id="play" class="b">Play in the tab</button><button id="set" class="b">Settings</button></div></div>
-<form class="over" id="cfg" hidden><h1>Settings</h1><div class="set">
+<div class="over" id="start"><div class="box">
+<div class="header-container"><img src="icon.png" class="server-icon" alt="AlterFive Icon"><div><h1>AlterFive GDPS: 1.5 Reimagined</h1><p class="tagline">By Avixel</p></div></div>
+<hr>
+<p class="desc" id="msg">Loading...</p><progress id="bar" max="1" value="0"></progress>
+<div class="row" id="go" hidden><button id="full">Play full screen</button><button id="play" class="b">Play in the tab</button><button id="set" class="b">Settings</button></div>
+</div></div>
+<form class="over" id="cfg" hidden><div class="box">
+<h1>Settings</h1><p class="desc" id="cfgmsg">Kept in this browser. Lower the picture detail if the game is slow.</p>
+<hr>
+<div class="set">
 <label>Frame rate limit <select name="fps_limit"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="0">The screen's rate</option></select></label>
 <label>Picture detail <select name="render"><option value="0">Match the screen</option><option value="854x480">480p, fastest</option><option value="1280x720">720p</option><option value="1600x900">900p</option><option value="1920x1080">1080p</option><option value="2560x1440">1440p</option></select></label>
 <label>Show the frame rate <input type="checkbox" name="show_fps"></label>
 <label>Show the click counter <input type="checkbox" name="show_cps"></label>
-<label>Player <button type="button" class="b" id="pc">Use my PC player</button></label></div>
-<p id="cfgmsg">Kept in this browser. Lower the picture detail if the game is slow.</p>
-<div class="row"><button type="submit">Save</button><button type="button" class="b" id="cfgreset">Defaults</button><button type="button" class="b" id="cfgcancel">Cancel</button></div></form>
-<div class="over dim" id="box" hidden><h1 id="bt"></h1><p id="bx"></p><div class="row" id="bb"></div></div>
+<label>Player <button type="button" class="b" id="pc">Use my PC player</button></label>
+</div>
+<hr style="margin-top:24px">
+<div class="row"><button type="submit">Save</button><button type="button" class="b" id="cfgreset">Defaults</button><button type="button" class="b" id="cfgcancel">Cancel</button></div>
+</div></form>
+<div class="over dim" id="box" hidden><div class="box"><h1 id="bt"></h1><p class="desc" id="bx"></p><div class="row" id="bb"></div></div></div>
 <div id="note" hidden></div>
 <script src="config.js"></script><script src="page.js"></script>
 </body></html>
