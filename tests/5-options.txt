@@ -1,9 +1,14 @@
 120 tap 702 617
 250 tap 455 360
 380 shot options1.ppm
-390 tap 1000 625
-450 shot options2.ppm
-460 vk 27
-560 tap 762 540
-680 shot exported.ppm
-700 quit
+385 down 527 297
+390 move 460 297
+395 move 420 297
+400 up 420 297
+420 shot volume.ppm
+430 tap 995 590
+490 shot options2.ppm
+500 vk 27
+600 tap 762 540
+720 shot exported.ppm
+740 quit

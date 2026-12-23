@@ -23,10 +23,13 @@ Options window (main menu, gear button, Options, or the gear in the pause menu; 
           Safe Noclip  = you cannot die, but nothing is saved: no progress, stars, achievements, verifying, attempts or jumps
           No Particles = hides the small square particles (trail, landing, explosions, portals, rings)
           The rest (Percentage, Hide Attempts, Show Hitboxes, No Glow and so on) are v1.4's own options.
-          The pause menu has Music and SFX volume sliders.
+          Music and SFX have volume sliders here when it is opened from the main menu; in a level they are in the pause menu.
+          The volumes are remembered the next time you play.
+Icon kit: tapping the locked "Subscribe to AlterFive GDPS on YouTube" color unlocks it.
 Settings: config.ini in the save folder (window size, fullscreen, fps_limit, vsync, show_fps, show_cps, render resolution)
-          The frame rate is unlimited. For a cooler, quieter Mac set fps_limit=144 or so; if you see tearing set vsync=1
-          show_fps=1 shows a frame rate counter in the top left corner
+          fps_limit=60 is the default. For a smoother picture set your monitor's rate (144, ...), or 0 for no limit;
+          if you see tearing set vsync=1
+          show_fps=0 hides the frame rate counter in the top left corner
           show_cps=1 shows a click counter under it in levels: clicks in the last second /
             most in one second / all clicks, counted per attempt, green while held
 Discord:  your profile shows the level you are playing, its author and the time. Turn it off with enabled=0 under [discord]

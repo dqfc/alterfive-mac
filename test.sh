@@ -9,6 +9,8 @@ for t in tests/*.txt; do n=$(basename $t .txt); s="$H/results/$n-save"; mkdir -p
  grep -qE 'FATAL|Failed to save' out.txt && rm -f ok
  # F12 must leave a picture in Pictures/AlterFive, and the third of 3-mac's sound levels is taken while minimized
  if [ $n = 3-mac ]; then cp ~/Pictures/AlterFive/*.png . || rm -f ok; [ "$(grep -o 'audio peak [0-9]*' out.txt | sed -n 3p)" = 'audio peak 0' ] || { echo 'not silent while minimized'; rm -f ok; }; fi
+ # 5-options drags the Options window's Music slider to 60%
+ if [ $n = 5-options ]; then grep -q '^music_vol=6[0-9][0-9]' "$s/settings.ini" || { echo 'the volume slider kept nothing'; rm -f ok; }; fi
  tail -n 45 out.txt | cut -c1-220)
  [ -f "results/$n/ok" ] || { echo "$n FAILED"; bad=1; }
 done

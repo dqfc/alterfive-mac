@@ -430,6 +430,30 @@ HOOK(_ZN7cocos2d11CCFileUtils11getFileDataEPKcS2_Pm){char p[400];const char*n=(c
  if(szp)M32(szp)=(u32)len;RET(b);}HOOK_END
 #endif
 static void open_url(const char*u){G(_ZN7cocos2d13CCApplication7openURLEPKc,G(_ZN7cocos2d13CCApplication17sharedApplicationEv),(u32)u);}
+/* The pause menu's Music and SFX sliders keep their volumes (gdps_music_vol, gdps_sfx_vol), but the game sets both to full when
+   it starts and only took the kept ones once that menu was opened. They are set before the first fade of the menu's music, which
+   goes up to the volume set, and again when the Options window's Music or SFX is switched back on (full volume, for the game).
+   on: the switch's flag in GameManager; switched off stays off. The desktop Options window's sliders (main.c) use it too */
+#ifndef PLUS_IOS
+#define MUSIC_ON 0x171
+#define SFX_ON 0x172
+void plus_kept_volume(u32 gm,u32 on){if(!M8(gm+on))return;
+ float v=u2f(G(_ZN7cocos2d13CCUserDefault14getFloatForKeyEPKcf,G(_ZN7cocos2d13CCUserDefault17sharedUserDefaultEv),(u32)(on==MUSIC_ON?"gdps_music_vol":"gdps_sfx_vol"),f2u(-1)));
+ if(!(v>=0&&v<=1))return;   /* never moved */
+ if(on==MUSIC_ON)G(_ZN16GameSoundManager16setBGMusicVolumeEf,G(_ZN16GameSoundManager13sharedManagerEv),f2u(v));
+ else G(_ZN13CocosDenshion17SimpleAudioEngine16setEffectsVolumeEf,G(_ZN13CocosDenshion17SimpleAudioEngine12sharedEngineEv),f2u(v));}
+HOOK(_ZN11GameManager11fadeInMusicEPKc){static int done;if(!done){done=1;plus_kept_volume(ARG(0),MUSIC_ON);plus_kept_volume(ARG(0),SFX_ON);}RET(ORIG());}HOOK_END
+HOOK(_ZN11GameManager11toggleMusicEv){u32 gm=ARG(0),r=ORIG();plus_kept_volume(gm,MUSIC_ON);RET(r);}HOOK_END
+HOOK(_ZN11GameManager8toggleFXEv){u32 gm=ARG(0),r=ORIG();plus_kept_volume(gm,SFX_ON);RET(r);}HOOK_END
+/* The "Subscribe to AlterFive GDPS on YouTube" color (second row, 13): the game only gives it when the app comes back from the
+   background after opening the link, which never happens on a computer. A tap on it gives it at once, takes its lock off and picks it */
+HOOK(_ZN13GJGarageLayer14onPlayerColor2EPN7cocos2d6CCNodeE){u32 b=ARG(1),gm=G(_ZN11GameManager11sharedStateEv);
+ if(G(_ZN7cocos2d6CCNode6getTagEv,b)==13&&!G(_ZN11GameManager15isColorUnlockedEib,gm,13,0)){
+  G(_ZN11GameManager23reportAchievementWithIDEPKcib,gm,(u32)"geometry.ach.facebook",100,0);
+  if(!G(_ZN11GameManager15isColorUnlockedEib,gm,13,0))G(_ZN11GameManager11unlockColorEib,gm,13,0);   /* earned before, color lost */
+  u32 sq=G(_ZN7cocos2d16CCMenuItemSprite14getNormalImageEv,b);if(sq)G(_ZN7cocos2d6CCNode28removeAllChildrenWithCleanupEb,sq,1);}
+ RET(ORIG());}HOOK_END
+#endif
 /* More Games: the Video Game picture (promo_mu, extra-assets) opens AlterFive's Discord. This is all the game's function does */
 #ifndef PLUS_IOS
 HOOK(_ZN8GameCell7onTouchEv){const char*u=(const char*)(uintptr_t)M32(ARG(0)+0x184);

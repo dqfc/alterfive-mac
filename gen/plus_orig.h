@@ -17,10 +17,18 @@ void f_5013975c(CPU*);
 #define ORIG__ZN10LevelTools14ytURLForArtistEi f_5013975c
 void f_5081b670(CPU*);
 #define ORIG__ZN10LevelTools16getAudioFileNameEi f_5081b670
+void f_50137974(CPU*);
+#define ORIG__ZN11GameManager11fadeInMusicEPKc f_50137974
+void f_501386c4(CPU*);
+#define ORIG__ZN11GameManager11toggleMusicEv f_501386c4
+void f_501386ec(CPU*);
+#define ORIG__ZN11GameManager8toggleFXEv f_501386ec
 void f_5014550c(CPU*);
 #define ORIG__ZN13DrawGridLayer4drawEv f_5014550c
 void f_5015c7c8(CPU*);
 #define ORIG__ZN13EditButtonBar6createEPN7cocos2d7CCArrayENS0_7CCPointE f_5015c7c8
+void f_50160cce(CPU*);
+#define ORIG__ZN13GJGarageLayer14onPlayerColor2EPN7cocos2d6CCNodeE f_50160cce
 void f_50168100(CPU*);
 #define ORIG__ZN13TutorialLayer8loadPageEi f_50168100
 void f_5015e9cc(CPU*);

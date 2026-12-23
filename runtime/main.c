@@ -341,7 +341,7 @@ static int in_setup,in_options;static float colx[2];
 #define OPT_STEP 40.f
 #define OPT_COL0 160.f
 #define OPT_COL1 20.f
-static u32 opt_nodes[2][16],opt_n[2],opt_page,opt_next,opt_fill;static u32 opt_btn[4];
+static u32 opt_nodes[2][24],opt_n[2],opt_page,opt_next,opt_fill;static u32 opt_btn[4];
 O(_ZN12OptionsLayer18createToggleButtonESsMN7cocos2d8CCObjectEFvPS1_EbPNS0_6CCMenuENS0_7CCPointE){
  if(!in_setup){f_50165600(c);return;}
  if(in_setup<3)colx[in_setup-1]=u2f(M32(A(6)+0x18));in_setup++;}
@@ -356,7 +356,7 @@ static void add_toggle(u32 self,u32 menu,const char*name,u32 fn,int on,float x,f
  u32 box=guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,menu));
  guest(G__ZN7cocos2d6CCNode11setPositionEff,3,box,f2u(x-u2f(guest(G__ZN7cocos2d6CCNode12getPositionXEv,1,menu))),f2u(y-u2f(guest(G__ZN7cocos2d6CCNode12getPositionYEv,1,menu))));
  if(in_options>1){u32 lab=guest(G__ZN7cocos2d7CCArray10lastObjectEv,1,guest(G__ZN7cocos2d6CCNode11getChildrenEv,1,M32(self+0x1f8)));u32 pg=opt_fill,*n=&opt_n[pg];
-  if(*n<15){opt_nodes[pg][(*n)++]=box;opt_nodes[pg][(*n)++]=lab;}if(pg){guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,box,0);guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,lab,0);}}}
+  if(*n<23){opt_nodes[pg][(*n)++]=box;opt_nodes[pg][(*n)++]=lab;}if(pg){guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,box,0);guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,lab,0);}}}
 /* Engine bug: a menu that closes while the mouse is held, after being dragged off a button, resets a button it no longer has */
 void f_501a8828(CPU*);
 O(_ZN7cocos2d6CCMenu6onExitEv){u32 m=A(0);if(M32(m+0x148)==1&&!M32(m+0x14c))M32(m+0x148)=0;f_501a8828(c);}
@@ -370,6 +370,21 @@ O(_ZN7cocos2d20CCParticleSystemQuad4drawEv){
   if(at!=frame_no){at=frame_no;square=guest(G__ZN7cocos2d14CCTextureCache13textureForKeyEPKc,2,guest(G__ZN7cocos2d14CCTextureCache18sharedTextureCacheEv,0),(u32)"square.png");}
   if(square&&guest(G__ZN7cocos2d16CCParticleSystem10getTextureEv,1,self)==square)return;R(0)=self;}
  f_501b28cc(c);}
+/* Music and SFX volume under their checkboxes, as in the pause menu: the same kept values (gdps_music_vol, gdps_sfx_vol). While the
+   checkbox is off a slider only keeps the value: the sound stays off. SELF is the percentage's label, SENDER the slider's thumb */
+void plus_kept_volume(u32 gm,u32 on);
+static void vol_text(u32 lab,float v){static char t[8];snprintf(t,sizeof t,"%d%%",(int)(v*100+.5f));guest(G__ZN7cocos2d13CCLabelBMFont9setStringEPKc,2,lab,(u32)t);}
+static void vol_moved(CPU*c,const char*k,u32 on){u32 lab=R(0);float v=u2f(guest(G__ZN11SliderThumb8getValueEv,1,R(1)));v=v>0?v<1?v:1:0;V14*e=v14_find(k);if(e)v14_put(e,v);
+ vol_text(lab,v);plus_kept_volume(guest(G__ZN11GameManager11sharedStateEv,0),on);}
+static void cb_music_vol(CPU*c){vol_moved(c,"gdps_music_vol",0x171);}static void cb_sfx_vol(CPU*c){vol_moved(c,"gdps_sfx_vol",0x172);}
+static void add_volume(u32 box,int i,float x,float y){float v=v14_get(i?"gdps_sfx_vol":"gdps_music_vol",1);v=v>0?v<1?v:1:0;
+ Pt o={{0}};u32 lab=guest(G__ZN7cocos2d13CCLabelBMFont6createEPKcS2_fNS_15CCTextAlignmentENS_7CCPointE,5,(u32)"0%",(u32)"bigFont.fnt",0,0,(u32)&o),sl=lab?guest(G__ZN6Slider6createEPN7cocos2d6CCNodeEMNS0_8CCObjectEFvPS3_E,3,lab,cb_addr(i?cb_sfx_vol:cb_music_vol),0):0;if(!sl)return;
+ vol_text(lab,v);guest(G__ZN7cocos2d6CCNode8setScaleEf,2,lab,f2u(.4f));guest(G__ZN7cocos2d6CCNode11setPositionEff,3,lab,f2u(x+138),f2u(y));guest(G__ZN7cocos2d6CCNode8addChildEPS0_i,3,box,lab,3);
+ guest(G__ZN6Slider15setLiveDraggingEb,2,sl,1);guest(G__ZN6Slider8setValueEf,2,sl,f2u(v));guest(G__ZN7cocos2d6CCNode8setScaleEf,2,sl,f2u(.6f));
+ Pt ws=win_size();   /* a slider is a layer as large as the screen, scaled around its middle */
+ guest(G__ZN7cocos2d6CCNode11setPositionEff,3,sl,f2u(x+50-ws.x*.2f),f2u(y-ws.y*.2f));guest(G__ZN7cocos2d6CCNode8addChildEPS0_i,3,box,sl,3);
+ guest(G__ZN7cocos2d6CCMenu18setCustomTouchPrioEi,2,M32(sl+0x13c),0x80000000u);   /* +0x13c: what takes its clicks; before the window, which keeps every click it gets */
+ opt_nodes[0][opt_n[0]++]=lab;opt_nodes[0][opt_n[0]++]=sl;}
 static int want_export;static void cb_export(CPU*c){want_export=1;}
 static void cb_page(CPU*c){opt_page^=1;for(int p=0;p<2;p++)for(u32 i=0;i<opt_n[p];i++)guest(G__ZN7cocos2d6CCNode10setVisibleEb,2,opt_nodes[p][i],p==opt_page);
  if(opt_next){u32 b=guest(G__ZN7cocos2d16CCMenuItemSprite14getNormalImageEv,1,opt_next);if(b&&M32(b)==G__ZTV12ButtonSprite+8)guest(G__ZN12ButtonSprite9setStringEPKc,2,b,(u32)(opt_page?"Back":"Next"));}}
@@ -400,14 +415,18 @@ static void options_window(u32 self){u32 gm=guest(G__ZN11GameManager11sharedStat
 #define ROW(i) (OPT_TOP-OPT_STEP*(i))
  Pt ws=win_size();colx[0]=ws.x/2-OPT_COL0;colx[1]=ws.x/2+OPT_COL1;
 #define V(k) (v14_get(k,0)!=0)
- add_toggle(self,menu,"Music",G__ZN12OptionsLayer7onMusicEv,M8(gm+0x171),colx[0],ROW(0));
- add_toggle(self,menu,"SFX",G__ZN12OptionsLayer4onFXEv,M8(gm+0x172),colx[1],ROW(0));
- add_toggle(self,menu,"Auto-Checkpoints",G__ZN12OptionsLayer17onAutoCheckpointsEv,guest(G__ZNK11GameManager18getAutoCheckpointsEv,1,gm)&255,colx[0],ROW(1));
- add_toggle(self,menu,"Auto-Retry",G__ZN12OptionsLayer11onAutoRetryEv,guest(G__ZNK11GameManager17getAutoRetryLevelEv,1,gm)&255,colx[1],ROW(1));
- add_toggle(self,menu,"Progress Bar",G__ZN12OptionsLayer13onProgressBarEv,guest(G__ZNK11GameManager18getShowProgressBarEv,1,gm)&255,colx[0],ROW(2));
- add_toggle(self,menu,"Percentage",cb_addr(cb_percent),V("gdps_percentage"),colx[1],ROW(2));
- add_toggle(self,menu,"Confirm Exit",G__ZN12OptionsLayer4onGCEv,confirm_exit,colx[0],ROW(3));
- add_toggle(self,menu,"Safe Noclip",G__ZN12OptionsLayer11onGPSignOutEv,noclip,colx[1],ROW(3));
+ /* volume sliders on the first page, its rows closer together to make room; not over the pause menu, which has them itself */
+ int vols=!child_of(M32(director()+0x70),G__ZTV9PlayLayer);
+#define ROW1(i) (!vols?ROW(i):(i)?192.f-34.f*(i):214.f)
+ if(vols){add_volume(box,0,colx[0],188.f);add_volume(box,1,colx[1],188.f);}
+ add_toggle(self,menu,"Music",G__ZN12OptionsLayer7onMusicEv,M8(gm+0x171),colx[0],ROW1(0));
+ add_toggle(self,menu,"SFX",G__ZN12OptionsLayer4onFXEv,M8(gm+0x172),colx[1],ROW1(0));
+ add_toggle(self,menu,"Auto-Checkpoints",G__ZN12OptionsLayer17onAutoCheckpointsEv,guest(G__ZNK11GameManager18getAutoCheckpointsEv,1,gm)&255,colx[0],ROW1(1));
+ add_toggle(self,menu,"Auto-Retry",G__ZN12OptionsLayer11onAutoRetryEv,guest(G__ZNK11GameManager17getAutoRetryLevelEv,1,gm)&255,colx[1],ROW1(1));
+ add_toggle(self,menu,"Progress Bar",G__ZN12OptionsLayer13onProgressBarEv,guest(G__ZNK11GameManager18getShowProgressBarEv,1,gm)&255,colx[0],ROW1(2));
+ add_toggle(self,menu,"Percentage",cb_addr(cb_percent),V("gdps_percentage"),colx[1],ROW1(2));
+ add_toggle(self,menu,"Confirm Exit",G__ZN12OptionsLayer4onGCEv,confirm_exit,colx[0],ROW1(3));
+ add_toggle(self,menu,"Safe Noclip",G__ZN12OptionsLayer11onGPSignOutEv,noclip,colx[1],ROW1(3));
  opt_fill=1;
  add_toggle(self,menu,"Hide Attempts",cb_addr(cb_hide_att),V("gdps_hideAttempts"),colx[0],ROW(0));
  add_toggle(self,menu,"Hide Practice Buttons",cb_addr(cb_hide_prac),V("gdps_hidePractice"),colx[1],ROW(0));
@@ -760,7 +779,7 @@ int minimized(void){return plat_minimized();}
 static wchar_t*ini_;
 void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*sizeof*w);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1100);cur=0;ini_=w;}const wchar_t*ini=ini_;
 #endif
- int ww=GetPrivateProfileIntW(L"video",L"window_width",1280,ini),wh=GetPrivateProfileIntW(L"video",L"window_height",720,ini),fs=GetPrivateProfileIntW(L"video",L"fullscreen",0,ini);W=GetPrivateProfileIntW(L"video",L"render_width",0,ini);H_=GetPrivateProfileIntW(L"video",L"render_height",0,ini);vsync=GetPrivateProfileIntW(L"video",L"vsync",0,ini);show_fps=GetPrivateProfileIntW(L"video",L"show_fps",0,ini);show_cps=GetPrivateProfileIntW(L"video",L"show_cps",0,ini);{char*e=getenv("AF_FPS");int l=e?atoi(e):GetPrivateProfileIntW(L"video",L"fps_limit",0,ini);interval=l>0?1.0/(l<30?30:l):0;}if(W<320||H_<200){
+ int ww=GetPrivateProfileIntW(L"video",L"window_width",1280,ini),wh=GetPrivateProfileIntW(L"video",L"window_height",720,ini),fs=GetPrivateProfileIntW(L"video",L"fullscreen",0,ini);W=GetPrivateProfileIntW(L"video",L"render_width",0,ini);H_=GetPrivateProfileIntW(L"video",L"render_height",0,ini);vsync=GetPrivateProfileIntW(L"video",L"vsync",0,ini);show_fps=GetPrivateProfileIntW(L"video",L"show_fps",1,ini);show_cps=GetPrivateProfileIntW(L"video",L"show_cps",0,ini);{char*e=getenv("AF_FPS");int l=e?atoi(e):GetPrivateProfileIntW(L"video",L"fps_limit",60,ini);interval=l>0?1.0/(l<30?30:l):0;}if(W<320||H_<200){
 #ifdef _WIN32
   H_=GetSystemMetrics(SM_CYSCREEN);
 #else
