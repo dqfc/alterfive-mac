@@ -1,6 +1,6 @@
 // The page around the game: loading, keys and mouse, the save folder in localStorage, file dialogs. The game is in web.c.
 'use strict';
-const $ = i => document.getElementById(i), canvas = $('canvas'), BUILD = '9c69df6734ac';
+const $ = i => document.getElementById(i), canvas = $('canvas'), BUILD = '480243aa1915';
 const msg = t => { $('msg').textContent = t; };
 let M, running = false, over = false, audio;
 
@@ -81,6 +81,27 @@ function cfgSave(e) {
   e.preventDefault(); const f = $('cfg').elements, [w, h] = f.render.value === '0' ? [0, 0] : f.render.value.split('x').map(Number);
   const t = iniWrite(iniText(M.FS.analyzePath(INI).exists ? INI : '/app/config.ini'), { fps_limit: +f.fps_limit.value, show_fps: +f.show_fps.checked, show_cps: +f.show_cps.checked, render_width: w, render_height: h });
   M.FS.writeFile(INI, t); try { store('config.ini', new TextEncoder().encode(t)); } catch (x) { console.error(x); return box('Settings', 'The browser could not keep the settings (' + (x.name || x) + '). They count for this time only.', [['OK', cfgClose]]); } cfgClose();
+}
+
+/* ---- the PC version's player: a save exported there. It has the player's ID in it, by which the server knows a linked player, together
+   with the name, icons and progress, which the server takes from the game. import.c checks it, and swaps it in when the game starts */
+const PEND = '/save/import_pending';
+function pcClear() { if (M.FS.analyzePath(PEND).exists) for (const [, p] of walk(PEND, '', [])) M.FS.unlink(p); for (const k of Object.keys(localStorage)) if (k.startsWith(PRE + 'import_pending/')) localStorage.removeItem(k); }
+async function pcTake(file) {
+  pcClear(); M.FS.writeFile('/in/pc.afsave', new Uint8Array(await file.arrayBuffer())); let bad; try { bad = M.ccall('web_import', 'string', ['string'], ['/in/pc.afsave']); } finally { M.FS.unlink('/in/pc.afsave'); }
+  if (bad) { pcClear(); throw bad; } const t = new TextDecoder().decode(M.FS.readFile(PEND + '/CCGameManager.dat')), v = k => (RegExp('<k(?:ey)?>' + k + '</k(?:ey)?>\\s*<s(?:tring)?>([^<]*)<').exec(t) || [])[1];
+  if (!v('playerUDID')) { pcClear(); throw 'This save has no player ID in it.'; } return v('playerName') || 'the player in this file';
+}
+function pcKeep() { const f = walk(PEND, 'import_pending/', []).sort((a, b) => a[0].endsWith('/ready') - b[0].endsWith('/ready')); try { for (const [n, p] of f) store(n, M.FS.readFile(p)); } catch (x) { pcClear(); throw x; } }
+function pcPick() {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.afsave,.zip';
+  f.onchange = async () => {
+    let name; try { name = await pcTake(f.files[0]); } catch (x) { console.error(x); return box('Use my PC player', typeof x === 'string' ? x : 'The file could not be read.', [['Choose again', pcPick], ['Cancel']]); }
+    box('Use my PC player', 'Play here as ' + name + '?\n\nThis replaces the progress, name, icons and levels saved in this browser. It cannot be undone.', [['Replace', () => {
+      try { pcKeep(); } catch (x) { console.error(x); return box('Use my PC player', 'The browser could not keep the file (' + (x.name || x) + '). Nothing was changed.'); } location.reload();
+    }], ['Cancel', pcClear]]);
+  };
+  box('Use my PC player', 'In the PC version, open the options and choose Export. Bring the .afsave file it makes to this device and choose it here.\n\nYou will be the same player online, with your name, icons, progress and levels.\n\nKeep the file to yourself: whoever has it can play as you.', [['Choose file', () => { f.click(); }], ['Cancel']]);
 }
 
 /* ---- what the game asks for */
@@ -179,6 +200,6 @@ function play(fs) {
   document.addEventListener('visibilitychange', () => hide(document.hidden)); addEventListener('pagehide', closing);
 }
 $('full').onclick = () => play(true); $('play').onclick = () => play(false);
-$('set').onclick = cfgOpen; $('cfg').onsubmit = cfgSave; $('cfgcancel').onclick = cfgClose; $('cfgreset').onclick = () => cfgFill(iniRead(iniText('/app/config.ini')));
+$('set').onclick = cfgOpen; $('cfg').onsubmit = cfgSave; $('cfgcancel').onclick = cfgClose; $('pc').onclick = pcPick; $('cfgreset').onclick = () => cfgFill(iniRead(iniText('/app/config.ini')));
 addEventListener('error', e => { if (running && /RuntimeError|unreachable|out of bounds|call stack/i.test(e.message || '')) dead(e.message); });
 start().catch(e => { console.error(e); $('bar').hidden = true; msg('The game could not start.\n' + (e.message || e)); });
