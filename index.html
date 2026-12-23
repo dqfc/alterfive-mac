@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>AlterFive GDPS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><meta name="theme-color" content="#0b3a8f">
+<link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font:16px/1.45 system-ui,Roboto,Arial,sans-serif;color:#fff}
+canvas{display:block;width:100vw;height:100vh;outline:0;touch-action:none;user-select:none}
+.over{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;background:#071d47}
+[hidden]{display:none!important}.over.dim{background:#000c}.over img{width:112px;height:112px;border-radius:22px}
+h1{margin:0;font-size:28px}p{margin:0;max-width:520px;color:#c9d8f5;white-space:pre-wrap;overflow-wrap:anywhere}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+button{font:600 17px system-ui,Roboto,Arial,sans-serif;color:#fff;background:#2f7bea;border:0;border-radius:10px;padding:12px 26px;cursor:pointer}
+button.b{background:#33496f}button:focus-visible{outline:3px solid #fff}
+.set{display:grid;gap:12px;width:min(420px,88vw)}.set label{display:flex;justify-content:space-between;align-items:center;gap:16px;text-align:left}
+select{font:16px system-ui,Roboto,Arial,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid #6f8bc0;background:#10264f;color:#fff}input[type=checkbox]{width:24px;height:24px;accent-color:#5fd34f}
+progress{width:min(360px,80vw);height:10px;accent-color:#5fd34f}
+#note{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:90vw;background:#10264fee;border-radius:10px;padding:10px 16px;font-size:14px}#note[hidden]{display:none}#note a{color:#9cc4ff}
+</style></head><body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div class="over" id="start"><img src="icon.png" alt=""><h1>AlterFive GDPS</h1><p id="msg">Loading...</p><progress id="bar" max="1" value="0"></progress>
+<div class="row" id="go" hidden><button id="full">Play full screen</button><button id="play" class="b">Play in the tab</button><button id="set" class="b">Settings</button></div></div>
+<form class="over" id="cfg" hidden><h1>Settings</h1><div class="set">
+<label>Frame rate limit <select name="fps_limit"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="0">The screen's rate</option></select></label>
+<label>Picture detail <select name="render"><option value="0">Match the screen</option><option value="854x480">480p, fastest</option><option value="1280x720">720p</option><option value="1600x900">900p</option><option value="1920x1080">1080p</option><option value="2560x1440">1440p</option></select></label>
+<label>Show the frame rate <input type="checkbox" name="show_fps"></label>
+<label>Show the click counter <input type="checkbox" name="show_cps"></label></div>
+<p id="cfgmsg">Kept in this browser. Lower the picture detail if the game is slow.</p>
+<div class="row"><button type="submit">Save</button><button type="button" class="b" id="cfgreset">Defaults</button><button type="button" class="b" id="cfgcancel">Cancel</button></div></form>
+<div class="over dim" id="box" hidden><h1 id="bt"></h1><p id="bx"></p><div class="row" id="bb"></div></div>
+<div id="note" hidden></div>
+<script src="config.js"></script><script src="page.js"></script>
+</body></html>
