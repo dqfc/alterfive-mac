@@ -1,6 +1,6 @@
 // GitHub Pages cannot send the headers that shared memory (the game's threads) needs, so this service worker adds them. It also
 // keeps what was loaded: songs are not fetched twice, and the game starts without a connection. BUILD is filled in by build-web.sh.
-const BUILD = '1415afb22f13', CORE = 'af-core-' + BUILD, MUSIC = 'af-music';
+const BUILD = '848d8ff63a27', CORE = 'af-core-' + BUILD, MUSIC = 'af-music';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('af-core-') && k !== CORE) await caches.delete(k);
