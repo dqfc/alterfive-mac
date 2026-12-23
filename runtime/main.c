@@ -9,6 +9,10 @@
 #include <GL/gl.h>
 #elif defined __APPLE__
 #include <OpenGL/gl.h>
+#elif defined __EMSCRIPTEN__
+#include <GLES3/gl3.h>
+#include <emscripten.h>
+#define glClearDepth glClearDepthf
 #else
 #include <GL/gl.h>
 #endif
@@ -30,10 +34,12 @@ static DWORD WINAPI url_thread(void*a){wchar_t*u=a,q[2100];
  if(!ok){_snwprintf(q,2100,L"\"%ls\"",u);q[2099]=0;ok=run_hidden(L"explorer.exe",q);}
  if(!ok){_snwprintf(q,2100,L"url.dll,FileProtocolHandler %ls",u);q[2099]=0;run_hidden(L"system32\\rundll32.exe",q);}
  if(SUCCEEDED(co))CoUninitialize();free(u);return 0;}
-static void open_url(const char*u){LOG("openURL %s",u);if(strncmp(u,"http://",7)&&strncmp(u,"https://",8))return;wchar_t*w=malloc(2048*2);if(!MultiByteToWideChar(CP_UTF8,0,u,-1,w,2048)){free(w);return;}
+static void open_url(const char*u){LOG("openURL %.*s",(int)strcspn(u,"#"),u);   /* what follows a # is private (plus.c, the Discord login) */
+ if(strncmp(u,"http://",7)&&strncmp(u,"https://",8))return;wchar_t*w=malloc(2048*2);if(!MultiByteToWideChar(CP_UTF8,0,u,-1,w,2048)){free(w);return;}
  HANDLE t=CreateThread(0,1<<20,url_thread,w,0,0);if(t)CloseHandle(t);else{LOG("  no thread, error %lu",GetLastError());url_thread(w);}}
 #else
-static void open_url(const char*u){LOG("openURL %s",u);if(strncmp(u,"http://",7)&&strncmp(u,"https://",8))return;plat_url(u);}
+static void open_url(const char*u){LOG("openURL %.*s",(int)strcspn(u,"#"),u);   /* what follows a # is private (plus.c, the Discord login) */
+ if(strncmp(u,"http://",7)&&strncmp(u,"https://",8))return;plat_url(u);}
 #endif
 /* ---- Check for updates (plus.c): one https GET, on a thread of its own. Windows: WinINet; Mac: plat_fetch in mac.m.
    AF_UPDATE_URL, for tests, asks another address instead. */
@@ -61,8 +67,14 @@ void plus_fetch(const char*url,char*out,int max,volatile int*state){Fetch*f=call
  if(!t){LOG("update check: no thread");free(f);*state=3;}}
 void update_cleanup(void);void update_at_exit(void);int update_quit_now(void);   /* update.c */
 /* ---- assets */
+#ifdef __EMSCRIPTEN__   /* web.c: from assets.pack, or one song from the site */
+void*web_asset(const char*,u32*);int web_has(const char*);
+void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;void*d=web_asset(b,size);if(!d&&!strstr(name,".dat"))LOG("asset %s MISSING",name);return d;}
+static int has_asset(const char*name){const char*b=strrchr(name,'/');b=b?b+1:name;return *b&&web_has(b);}
+#else
 void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;char p[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);FILE*f=u8open(p,"rb");static int tr=-1;if(tr<0)tr=getenv("AF_TRACE")!=0;if(tr||(!f&&!strstr(name,".dat")))LOG("asset %s%s",name,f?"":" MISSING");if(!f)return 0;fseek(f,0,SEEK_END);u32 n=ftell(f);fseek(f,0,SEEK_SET);u8*d=malloc(n+1);fread(d,1,n,f);d[n]=0;fclose(f);if(size)*size=n;return d;}
 static int has_asset(const char*name){const char*b=strrchr(name,'/');b=b?b+1:name;if(!*b)return 0;char p[1400];wchar_t w[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1400);return GetFileAttributesW(w)!=INVALID_FILE_ATTRIBUTES;}
+#endif
 O(_ZN7cocos2d11CCFileUtils18getFileDataFromZipEPKcS2_Pm){u32 n=0;void*d=A(2)?load_asset(S(2),&n):0;if(A(3))M32(A(3))=n;RET(d);}
 O(_ZN7cocos2d11CCFileUtils20existFileDataFromZipEPKcS2_){RET(A(2)&&has_asset(S(2)));}
 O(_ZN7cocos2d7unzOpenEPKc){RET(1);}O(_ZN7cocos2d8unzCloseEPv){RET(0);}O(_ZN7cocos2d13unzLocateFileEPvPKci){RET(has_asset(S(1))?0:-100);}
@@ -119,7 +131,22 @@ static FARPROC glf(const char*n){FARPROC f=(FARPROC)wglGetProcAddress(n);if((u32
 #else
 static FARPROC glf(const char*n){FARPROC f=(FARPROC)plat_proc(n);if(!f)fatal("Your graphics driver lacks %s (OpenGL 2.1+ with framebuffer objects is needed)",n);return f;}
 #endif
+#ifdef __EMSCRIPTEN__   /* direct calls: WebAssembly refuses a call through a pointer of another type. Those that return something: */
+#define IS_glCheckFramebufferStatus ,1
+#define IS_glCreateProgram ,1
+#define IS_glCreateShader ,1
+#define IS_glGetAttribLocation ,1
+#define IS_glGetError ,1
+#define IS_glGetUniformLocation ,1
+#define IS_glIsEnabled ,1
+#define GL(n,k) GLa(n,k,IS_##n)
+#define GLa(n,k,x) GLb(n,k,x,0,0)
+#define GLb(n,k,x,y,...) GLc##y(n,k)
+#define GLc0(n,k) H(n){n GA##k;}
+#define GLc1(n,k) H(n){RET(n GA##k);}
+#else
 #define GL(n,k) H(n){static FARPROC f;if(!f)f=glf(#n);RET(((u32 WINAPI(*)GT##k)f)GA##k);}
+#endif
 #define GT0 (void)
 #define GA0 ()
 #define GT1 (uptr)
@@ -143,6 +170,9 @@ static FARPROC glf(const char*n){FARPROC f=(FARPROC)plat_proc(n);if(!f)fatal("Yo
 #ifdef _WIN32
 #define GF1(n) GL(n,1)
 #define GU(n,k,t,a) GL(n,k)
+#elif defined __EMSCRIPTEN__
+#define GF1(n) H(n){n(F(0));}
+#define GU(n,k,t,a) H(n){n a;}
 #else
 #define GF1(n) H(n){static FARPROC f;if(!f)f=glf(#n);((void(*)(float))f)(F(0));}
 #define GU(n,k,t,a) H(n){static FARPROC f;if(!f)f=glf(#n);((void(*)t)f)a;}
@@ -160,9 +190,16 @@ static u32 fbo,ftex,frb;typedef void(WINAPI*GF)();
 static void(WINAPI*bindfb)(u32,u32);static void(WINAPI*blit)(int,int,int,int,int,int,int,int,u32,u32);
 H(glBindFramebuffer){u32 f=A(1);bindfb(0x8D40,f?f:fbo);}
 H(glGetIntegerv){glGetIntegerv(A(0),P(1));if(A(0)==0x8CA6&&M32(A(1))==fbo)M32(A(1))=0;}
+#ifdef __EMSCRIPTEN__   /* the game's shaders are what WebGL takes */
+H(glShaderSource){glShaderSource(A(0),A(1),P(2),P(3));}
+/* WebGL reads RGBA only */
+static void read_px(int x,int y,int w,int h,u32 fmt,u32 type,void*o){if(fmt!=GL_RGB){glReadPixels(x,y,w,h,fmt,type,o);return;}u8*t=malloc(w*h*4),*d=o;if(!t)return;glReadPixels(x,y,w,h,GL_RGBA,type,t);for(int i=0;i<w*h;i++)memcpy(d+3*i,t+4*i,3);free(t);}
+#define glReadPixels read_px
+#else
 H(glShaderSource){static void(WINAPI*f)(u32,u32,const char**,int*);if(!f)f=(void*)glf("glShaderSource");u32 n=A(1),*g=P(2);const char*s[16];int*l=P(3);if(n>16)n=16;for(u32 i=0;i<n;i++)s[i]=(char*)(uptr)g[i];size_t t=0;for(u32 i=0;i<n;i++)t+=l&&l[i]>=0?l[i]:strlen(s[i]);char*b=malloc(t+200),*o=b+sprintf(b,"#version 120\n#define lowp\n#define mediump\n#define highp\n");for(u32 i=0;i<n;i++){size_t k=l&&l[i]>=0?l[i]:strlen(s[i]);memcpy(o,s[i],k);o+=k;}*o=0;
  for(char*p=b;(p=strstr(p,"precision "));){char*e=strchr(p,';');if(!e)break;memset(p,' ',e-p+1);}
  const char*q=b;f(A(0),1,&q,0);free(b);}
+#endif
 #ifdef _WIN32
 static void gl_window(void){PIXELFORMATDESCRIPTOR p={sizeof p,1,PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER,PFD_TYPE_RGBA,32,.cDepthBits=24,.cStencilBits=8};dc=GetDC(win);SetPixelFormat(dc,ChoosePixelFormat(dc,&p),&p);HGLRC rc=wglCreateContext(dc);if(!rc||!wglMakeCurrent(dc,rc))fatal("Could not create an OpenGL context");
  BOOL(WINAPI*si)(int)=(void*)wglGetProcAddress("wglSwapIntervalEXT");if(si)si(vsync);}
@@ -202,10 +239,16 @@ static int lbl_draw(Lbl*L,const char*b,u32 col,int x,int top,int h){enum{TW=256,
   static u32 px[TW*TH];int gw=0,gh=0;u8*g=plat_text(b,"Arial",s,1,0,0,&gw,&gh);u32 cr=col>>16&255,cg=col>>8&255,cb=col&255;
   L->tw=gw+8>TW?TW:gw+8;L->th=gh+2>TH?TH:gh+2;for(int j=0;j<TH;j++)for(int i=0;i<TW;i++){u32 v=g&&i>=4&&i-4<gw&&j>=1&&j-1<gh?g[(j-1)*gw+i-4]:0;px[(TH-1-j)*TW+i]=0xff000000u|(v*cr/255)<<16|(v*cg/255)<<8|v*cb/255;}free(g);
 #endif
+#ifdef __EMSCRIPTEN__
+#define LBL_FMT GL_RGBA   /* WebGL has no BGRA */
+  for(int i=0;i<TW*TH;i++)px[i]=(px[i]&0xff00ff00u)|(px[i]>>16&255)|(px[i]&255)<<16;
+#else
+#define LBL_FMT 0x80E1/*BGRA*/
+#endif
   int ot,oa;glGetIntegerv(GL_TEXTURE_BINDING_2D,&ot);glGetIntegerv(GL_UNPACK_ALIGNMENT,&oa);glPixelStorei(GL_UNPACK_ALIGNMENT,4);
-  if(!L->tex){glGenTextures(1,&L->tex);glBindTexture(GL_TEXTURE_2D,L->tex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,TW,TH,0,0x80E1/*BGRA*/,GL_UNSIGNED_BYTE,px);
+  if(!L->tex){glGenTextures(1,&L->tex);glBindTexture(GL_TEXTURE_2D,L->tex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,TW,TH,0,LBL_FMT,GL_UNSIGNED_BYTE,px);
    ((void(WINAPI*)(int,u32*))glf("glGenFramebuffers"))(1,&L->fb);bindfb(0x8CA8,L->fb);((void(WINAPI*)(u32,u32,u32,u32,int))glf("glFramebufferTexture2D"))(0x8CA8,0x8CE0,GL_TEXTURE_2D,L->tex,0);}
-  else{glBindTexture(GL_TEXTURE_2D,L->tex);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,TW,TH,0x80E1,GL_UNSIGNED_BYTE,px);}
+  else{glBindTexture(GL_TEXTURE_2D,L->tex);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,TW,TH,LBL_FMT,GL_UNSIGNED_BYTE,px);}
   glBindTexture(GL_TEXTURE_2D,ot);glPixelStorei(GL_UNPACK_ALIGNMENT,oa);}
  bindfb(0x8CA8,L->fb);blit(0,TH-L->th,L->tw,TH,x,top-L->th,x+L->tw,top,GL_COLOR_BUFFER_BIT,GL_NEAREST);return L->th;}
 static int fps_draw(int x,int top,int h){static Lbl L;static double last;static int n,fps=-1;double t=now_s();n++;if(!last)last=t;
@@ -786,6 +829,22 @@ int WINAPI WinMain(HINSTANCE hi,HINSTANCE p,LPSTR cmd,int show){wchar_t b[1024];
 #else
 int minimized(void){return plat_minimized();}
 static wchar_t*ini_;
+#ifdef __EMSCRIPTEN__
+/* the browser calls this for each picture. The page being hidden or closed comes in through web_away, between two of them */
+void web_begin(void);void web_quit(int reload);extern volatile int web_saved;static double web_iv;static int web_go;
+static void web_save(void){guest(G__ZN11AppDelegate11trySaveGameEv,1,guest(G__ZN11AppDelegate3getEv,0));}
+void web_away(int away){static int was;if(!web_go||crashed||away==was){web_saved=1;return;}was=away;
+ if(away){jump_clear();cps_keys_clear();guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);web_save();}else guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnResume,0);web_saved=1;}
+static void web_frame(void){static int fr;static double next;static int in,out;if(crashed||!web_go)return;double t=now_s();
+ if(web_iv>0){if(t<next-0.002)return;next=next+web_iv<t-0.05?t:next+web_iv;}   /* fps_limit; the screen's own rate is the most there is */
+ web_begin();MSG m;while(PeekMessageW(&m,0,0,0,PM_REMOVE))proc(0,m.message,m.wParam,m.lParam);
+ int reload=update_quit_now();if(quit||reload){web_go=0;LOG("closing");guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);web_save();emscripten_cancel_main_loop();web_quit(reload);return;}
+ script(fr);if(want_import){want_import=0;do_import();}if(want_export){want_export=0;do_export();}gmd_step();wheel_step();
+ double a=now_s();guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender,1,(u32)&env_);static double work,t0;static int n;work+=now_s()-a;present();fr++;frame_no++;
+ n++;if(!t0)t0=t;if(t-t0>=10){LOG("%.1f fps, %.2f ms/frame in game code",n/(t-t0),work/n*1000);t0=t;work=0;n=0;}
+ /* a tab can be gone without a word: save each time a level or the editor has been left */
+ u32 sc=M32(director()+0x70);int lv=child_of(sc,G__ZTV9PlayLayer)||child_of(sc,G__ZTV16LevelEditorLayer);if(in&&!lv)out=45;in=lv;if(lv)out=0;else if(out&&!--out)web_save();}
+#endif
 void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*sizeof*w);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1100);cur=0;ini_=w;}const wchar_t*ini=ini_;
 #endif
  int ww=GetPrivateProfileIntW(L"video",L"window_width",1280,ini),wh=GetPrivateProfileIntW(L"video",L"window_height",720,ini),fs=GetPrivateProfileIntW(L"video",L"fullscreen",0,ini);W=GetPrivateProfileIntW(L"video",L"render_width",0,ini);H_=GetPrivateProfileIntW(L"video",L"render_height",0,ini);vsync=GetPrivateProfileIntW(L"video",L"vsync",0,ini);show_fps=GetPrivateProfileIntW(L"video",L"show_fps",1,ini);show_cps=GetPrivateProfileIntW(L"video",L"show_cps",0,ini);{char*e=getenv("AF_FPS");int l=e?atoi(e):GetPrivateProfileIntW(L"video",L"fps_limit",60,ini);interval=l>0?1.0/(l<30?30:l):0;}if(W<320||H_<200){
@@ -811,6 +870,9 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
  if(fs)toggle_fs();
  update_cleanup();gl_init();audio_init();LOG("running static constructors");run_init();LOG("constructors done");
  guest(G_JNI_OnLoad,2,(u32)&vm_,0);char*apk="/apk";guest(G_Java_org_cocos2dx_lib_Cocos2dxActivity_nativeSetPaths,3,(u32)&env_,1,(u32)apk);LOG("nativeInit %dx%d",W,H_);guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeInit,4,(u32)&env_,1,W,H_);LOG("started");ready=1;
+#ifdef __EMSCRIPTEN__
+ web_iv=interval;web_go=1;emscripten_set_main_loop(web_frame,0,1);}
+#else
  LARGE_INTEGER q,f;QueryPerformanceFrequency(&f);QueryPerformanceCounter(&q);double next=(double)q.QuadPart/f.QuadPart;int fr=0;double t0=next,work=0;
  while(!quit){MSG m;while(PeekMessageW(&m,0,0,0,PM_REMOVE)){
 #ifdef _WIN32
@@ -825,3 +887,4 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
   if(iv>0){next+=iv;for(;;){QueryPerformanceCounter(&q);double t=(double)q.QuadPart/f.QuadPart;if(t>next+0.1)next=t;if(t>=next-0.0005)break;Sleep(next-t>0.002?1:0);}}}
  for(int i=0;i<500&&shots;i++)Sleep(10);   /* a screenshot still being written */
  LOG("closing");guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnPause,0);update_at_exit();LOG("bye");TerminateProcess(GetCurrentProcess(),0);}
+#endif

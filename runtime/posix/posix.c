@@ -10,11 +10,17 @@
 #include <sys/time.h>
 #include <fcntl.h>
 #include <signal.h>
+#ifndef __EMSCRIPTEN__
 #include <ucontext.h>
+#endif
 #include <sched.h>
 #include <locale.h>
 #include <limits.h>
 void logf_(const char*fmt,...);void fatal(const char*fmt,...);
+#ifdef __EMSCRIPTEN__   /* the browser: every address has 32 bits, and any thread stack will do */
+void lo_init(void){}void*lo_malloc(size_t n){return malloc(n);}void lo_free(void*p){free(p);}void*lo_calloc(size_t a,size_t b){return calloc(a,b);}void*lo_realloc(void*p,size_t n){return realloc(p,n);}char*lo_strdup(const char*s){return strdup(s);}
+static int spawn(void*(*f)(void*),void*a,size_t n){pthread_t t;pthread_attr_t at;pthread_attr_init(&at);pthread_attr_setstacksize(&at,n<1<<20?1<<20:n);pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);int e=pthread_create(&t,&at,f,a);pthread_attr_destroy(&at);if(e)logf_("thread failed: %s",strerror(e));return !e;}
+#else
 /* ---- memory below 2 GB. Small blocks: one free list per size; large ones: whole pages from an address-ordered list that joins neighbours */
 #define HEAP 0x10000000ul
 #define HEAP_END 0x4c000000ul
@@ -54,6 +60,7 @@ static int spawn(void*(*f)(void*),void*a,size_t n){pthread_once(&so,mk);n=(n+PG-
  if(!s){pthread_mutex_lock(&hm);void*p=pages(n);pthread_mutex_unlock(&hm);if(!p){pthread_mutex_unlock(&sm);return 0;}s=calloc(1,sizeof*s);s->p=p;s->n=n;s->next=stks;stks=s;}
  s->busy=1;Start*st=malloc(sizeof*st);st->f=f;st->a=a;st->s=s;pthread_attr_t at;pthread_attr_init(&at);pthread_attr_setstack(&at,s->p,s->n);int e=pthread_create(&s->t,&at,entry,st);pthread_attr_destroy(&at);if(e){s->busy=0;free(st);}pthread_mutex_unlock(&sm);
  if(e)logf_("thread failed: %s",strerror(e));return !e;}
+#endif
 typedef struct{DWORD(*d)(void*);unsigned(*u)(void*);void*a;}Tr;static void*tramp(void*x){Tr t=*(Tr*)x;free(x);if(t.d)t.d(t.a);else t.u(t.a);return 0;}
 static unsigned ids;static __thread unsigned my_id;DWORD GetCurrentThreadId(void){if(!my_id)my_id=__sync_add_and_fetch(&ids,1)+1000;return my_id;}
 HANDLE CreateThread(void*s,size_t n,DWORD(*f)(void*),void*a,DWORD g,DWORD*id){Tr*t=malloc(sizeof*t);*t=(Tr){f,0,a};return spawn(tramp,t,n)?(HANDLE)1:0;}
@@ -107,6 +114,7 @@ BOOL PostMessageW(HWND h,UINT m,WPARAM w,LPARAM l){pthread_mutex_lock(&qm);int o
 BOOL PeekMessageW(MSG*o,HWND h,UINT a,UINT b,UINT f){pthread_mutex_lock(&qm);int ok=qr!=qw;if(ok)*o=q[qr++%NQ];pthread_mutex_unlock(&qm);if(!ok)return 0;
  if(o->message==WM_KEYDOWN||o->message==WM_SYSKEYDOWN)down[o->wParam&255]=1;if(o->message==WM_KEYUP||o->message==WM_SYSKEYUP)down[o->wParam&255]=0;if(o->message==WM_ACTIVATE&&!LOWORD(o->wParam))memset(down,0,sizeof down);return 1;}
 short GetKeyState(int k){return down[k&255]?-32768:0;}
+#ifndef __EMSCRIPTEN__   /* web.c has its own */
 /* ---- start */
 void game_main(void);static DWORD game(void*x){game_main();return 0;}extern char exe_dir[1024],save_dir[1024];
 static void crash(int s,siginfo_t*i,void*u){extern const char*where(void);unsigned long pc=0;
@@ -117,3 +125,4 @@ static void crash(int s,siginfo_t*i,void*u){extern const char*where(void);unsign
 void game_start(const char*d,const char*s){snprintf(exe_dir,1024,"%s",d);snprintf(save_dir,1024,"%s",s);mkdir(save_dir,0755);signal(SIGPIPE,SIG_IGN);setlocale(LC_ALL,"C");
  struct sigaction a;memset(&a,0,sizeof a);a.sa_sigaction=crash;a.sa_flags=SA_SIGINFO;sigemptyset(&a.sa_mask);sigaction(SIGSEGV,&a,0);sigaction(SIGBUS,&a,0);sigaction(SIGILL,&a,0);sigaction(SIGFPE,&a,0);
  if(!CreateThread(0,16<<20,game,0,0,0))fatal("Could not start");}
+#endif

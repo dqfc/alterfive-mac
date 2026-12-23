@@ -400,6 +400,11 @@ HOOK(_ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE){u32 ui=ARG(0);u32 r=ORIG()
    by the game itself (plus_update_get: it is unpacked and the game restarts; on Android it is the update zip, whose files
    go to the app's own storage, android-plus/files.h), with the browser as the way out when that fails. UPD_TAG is the answer's label on the layer, UPD_BTN the button in the layer's
    button menu. */
+#ifdef __EMSCRIPTEN__   /* the site itself: loading the page again is the update */
+#define UPD_LIST "latest.txt"
+#define UPD_DL ""
+#define UPD_PAGE ""
+#endif
 #ifndef UPD_LIST   /* a test build points these at a server of its own (android-plus/build.sh's AF_TEST_CFLAGS) */
 #define UPD_LIST "https://raw.githubusercontent.com/dqfc/alterfive-mac/main/latest.txt"
 #define UPD_DL "https://github.com/dqfc/alterfive-mac/releases/latest/download/"
@@ -472,6 +477,23 @@ HOOK(_ZN13GJGarageLayer14onPlayerColor2EPN7cocos2d6CCNodeE){u32 b=ARG(1),gm=G(_Z
 #ifndef PLUS_IOS
 HOOK(_ZN8GameCell7onTouchEv){const char*u=(const char*)(uintptr_t)M32(ARG(0)+0x184);
  open_url(u&&strstr(u,"robtopgames.com/download/mu")?"https://discord.gg/NYBZ6As2B6":u);RET(0);}HOOK_END
+#endif
+/* The main menu's Google+ button logs in with Discord, to link the game account to a Discord account: it opens discord.php on the
+   game's server (donnie/web), and Donnie, the Discord bot, does the rest. The page has to know who is playing: the ID the game
+   signs its comments and levels with (GameManager +0x164). It goes after a #, which browsers keep to themselves */
+#ifndef PLUS_IOS
+#define DISCORD_LOGIN "https://altr5.x10.network/discord.php"
+HOOK(_ZN9MenuLayer17onGooglePlayGamesEv){static char u[400];int n=snprintf(u,sizeof u,"%s#id=",DISCORD_LOGIN);
+ const u8*id=(const u8*)(uintptr_t)M32(G(_ZN11GameManager11sharedStateEv)+0x164);
+ for(;id&&*id&&n<(int)sizeof u-4;id++){u8 k=*id;if((k>='0'&&k<='9')||((k|32)>='a'&&(k|32)<='z')||k=='-'||k=='_')u[n++]=(char)k;else n+=snprintf(u+n,sizeof u-n,"%%%02X",k);}
+ u[n]=0;open_url(u);RET(0);}HOOK_END
+/* its picture: AF_discordBtn_001.png of AF_GameSheet (extra-assets/discord.py). Without that sheet the old one stays */
+HOOK(_ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc){const char*n=(const char*)(uintptr_t)ARG(0);
+ if(n&&!strcmp(n,"GJ_gpBtn_001.png")){u32 f=G(_ZN7cocos2d18CCSpriteFrameCache17spriteFrameByNameEPKc,G(_ZN7cocos2d18CCSpriteFrameCache22sharedSpriteFrameCacheEv),(u32)"AF_discordBtn_001.png");
+  if(f)RET(G(_ZN7cocos2d8CCSprite6createEPNS_13CCSpriteFrameE,f));}
+ RET(ORIG());}HOOK_END
+/* the menu asks for this once it is made, and it would put the Google+ picture back */
+HOOK(_ZN9MenuLayer18googlePlaySignedInEv){RET(0);}HOOK_END
 #endif
 /* every frame on the answer's label until the answer is there */
 static PPt size_of(u32 n);
@@ -557,7 +579,10 @@ HOOK(_ZN16LevelEditorLayer14redoLastActionEv){u32 l=ARG(0),r=ORIG();paint_dirty=
 /* the save string: key 20 for the layer; a spinning saw is saved at the rotation it had before it started */
 /* std::string::append(const char*), not exported: its address is found per library */
 #ifdef PLUS_DESKTOP
-static const u32 plus_str_append=0x502b19a4;
+#ifndef AF_BASE   /* where libgame.so is: elsewhere only in the browser */
+#define AF_BASE 0x50000000u
+#endif
+static const u32 plus_str_append=AF_BASE+0x2b19a4;
 #else
 extern u32 plus_str_append;
 #endif

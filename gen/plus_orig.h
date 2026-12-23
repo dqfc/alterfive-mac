@@ -61,6 +61,8 @@ void f_501b4f1c(CPU*);
 #define ORIG__ZN7cocos2d11CCFileUtils11getFileDataEPKcS2_Pm f_501b4f1c
 void f_50174304(CPU*);
 #define ORIG__ZN7cocos2d13ccDrawColor4BEhhhh f_50174304
+void f_501bba40(CPU*);
+#define ORIG__ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc f_501bba40
 void f_501bbb2e(CPU*);
 #define ORIG__ZN7cocos2d8CCSprite6createEPKc f_501bbb2e
 void f_50148b40(CPU*);
@@ -71,5 +73,9 @@ void f_5014b1c4(CPU*);
 #define ORIG__ZN8EditorUI4initEP16LevelEditorLayer f_5014b1c4
 void f_50108154(CPU*);
 #define ORIG__ZN8GameCell7onTouchEv f_50108154
+void f_5012dcb4(CPU*);
+#define ORIG__ZN9MenuLayer17onGooglePlayGamesEv f_5012dcb4
+void f_5012dc34(CPU*);
+#define ORIG__ZN9MenuLayer18googlePlaySignedInEv f_5012dc34
 void f_501314cc(CPU*);
 #define ORIG__ZN9PlayLayer22createObjectsFromSetupESs f_501314cc

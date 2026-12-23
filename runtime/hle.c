@@ -60,6 +60,8 @@ const char*sym_at(u32 a){static __thread char b[300];int l=0,h=nsyms;while(l<h){
    (linked at 0x4e000000 without ASLR, see build.sh), so no DLL, heap or stack can be there first. */
 #ifdef _WIN32
 static u8 region[0x3000000];
+#elif defined __EMSCRIPTEN__
+#define region ((u8*)AF_BASE)   /* kept free by GLOBAL_BASE, see build-web.sh */
 #else
 #define region ((u8*)0x50000000)   /* set aside by lo_init */
 #endif
@@ -147,8 +149,10 @@ static void fout(CPU*c,FILE*f,const char*fm,Args*a){int n;char*s=afmt(fm,a,&n);i
 H(printf){Args a={.c=c,.i=1};fout(c,stdout,S(0),&a);}
 H(fprintf){Args a={.c=c,.i=2};fout(c,gf(A(0)),S(1),&a);}
 H(vfprintf){Args a={.ap=A(2)};fout(c,gf(A(0)),S(1),&a);}
-H(__android_log_print){Args a={.c=c,.i=3};int n;char*s=afmt(S(2),&a,&n);LOG("[%s] %s",S(1),s);free(s);RET(0);}
-H(__android_log_vprint){Args a={.ap=A(3)};int n;char*s=afmt(S(2),&a,&n);LOG("[%s] %s",S(1),s);free(s);RET(0);}
+/* the game logs the player's ID ("PlayerID: ..., PlayerUID: ..."), which is as good as a password: players send their log.txt around */
+static void game_log(const char*tag,const char*s){int id=strncmp(s,"PlayerID: ",10)==0;LOG("[%s] %s",tag,id?"PlayerID: (hidden)":s);}
+H(__android_log_print){Args a={.c=c,.i=3};int n;char*s=afmt(S(2),&a,&n);game_log(S(1),s);free(s);RET(0);}
+H(__android_log_vprint){Args a={.ap=A(3)};int n;char*s=afmt(S(2),&a,&n);game_log(S(1),s);free(s);RET(0);}
 #ifndef _WIN32
 /* the game's long has 4 bytes: drop single l's from whole numbers, and hand the pointers over one by one */
 H(sscanf){char f[512];const char*s=S(1);int k=0;while(*s&&k<505){f[k++]=*s;if(*s++!='%')continue;if(*s=='%'){f[k++]=*s++;continue;}while(*s=='*'||isdigit((u8)*s))f[k++]=*s++;int l=0;while(*s=='l')l++,s++;if(*s=='q'||*s=='L')l=2,s++;
@@ -289,6 +293,8 @@ H(poll){u32 p=A(0),n=A(1);int to=A(2);fd_set rs,ws,es;FD_ZERO(&rs);FD_ZERO(&ws);
  for(u32 i=0;i<n;i++){u32 f=M32(p+8*i);if((int)f<0)continue;u16 e=M16(p+8*i+4),o=0;if(FD_ISSET(sk(f),&rs))o|=e&0x43;if(FD_ISSET(sk(f),&ws))o|=e&0x104;if(FD_ISSET(sk(f),&es))o|=8;M16(p+8*i+6)=o;r+=!!o;}RET(r);}
 H(getaddrinfo){struct addrinfo h={0};u32 g=A(2);h.ai_family=AF_INET;h.ai_socktype=g?M32(g+8):SOCK_STREAM;if(g)h.ai_flags=M32(g)&7;int r=getaddrinfo(S(0),S(1),&h,P(3));LOG("resolve %s -> %d",S(0)?S(0):"",r);RET(r?8:0);}H(freeaddrinfo){freeaddrinfo(P(0));}
 H(gethostname){RET(gethostname(S(0),A(1)));}H(inet_ntop){RET(inet_ntop(A(0)==10?23:A(0),P(1),S(2),A(3)));}H(inet_pton){RET(inet_pton(A(0)==10?23:A(0),S(1),P(2)));}
+#elif defined __EMSCRIPTEN__
+#include "posix/webnet.h"
 #else
 #define sk(f) ((int)((f)&~SK))
 static int errno_(int e){static const int m[][2]={{EAGAIN,11},{EINPROGRESS,115},{EALREADY,114},{EISCONN,106},{ECONNREFUSED,111},{ETIMEDOUT,110},{ECONNRESET,104},{ENOTCONN,107},{ENETUNREACH,101},{EHOSTUNREACH,113},{EINTR,4},{EADDRINUSE,98},{EADDRNOTAVAIL,99},{EAFNOSUPPORT,97},{EPIPE,32},{EBADF,9},{EINVAL,22},{EACCES,13}};if(!e)return 0;for(u32 i=0;i<sizeof m/sizeof*m;i++)if(m[i][0]==e)return m[i][1];return 5;}
@@ -378,6 +384,8 @@ H(gzopen){char b[2048];gzFile f=gzopen(map_path(S(0),b),S(1));if(!f){RET(0);retu
 H(siglongjmp){h_longjmp(c);}
 #ifdef _WIN32
 H(accept){SOCKET s=accept(sk(A(0)),P(1),P(2));if(s==INVALID_SOCKET)RET(sret(-1));else RET(s|SK);}
+#elif defined __EMSCRIPTEN__
+H(accept){RET(-1);}const char*where(void){return cur?sym_at(cur->r[14]):"?";}
 #else
 H(accept){struct sockaddr_storage s;socklen_t n=sizeof s;int r=accept(sk(A(0)),(void*)&s,&n);if(r>=0&&A(1)&&A(2)){sa_out(&s,A(1),M32(A(2)),n);M32(A(2))=n;}RET(r<0?sret(-1):(u32)(r|SK));}
 const char*where(void){return cur?sym_at(cur->r[14]):"?";}

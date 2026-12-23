@@ -16,7 +16,9 @@
 #include <time.h>
 #include <sys/stat.h>
 void lo_init(void);void*lo_malloc(size_t);void*lo_calloc(size_t,size_t);void*lo_realloc(void*,size_t);void lo_free(void*);char*lo_strdup(const char*);
-#ifndef HOST_HEAP
+#ifdef __EMSCRIPTEN__
+#define _strdup strdup
+#elif !defined HOST_HEAP
 #undef strdup
 #define malloc lo_malloc
 #define calloc lo_calloc

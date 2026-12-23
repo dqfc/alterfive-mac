@@ -98,6 +98,8 @@ v1.4.1's own additions: Map Packs on the Create screen (the packs come from the 
   after you claim a Map Pack: rerated levels and packs count at their stars now, deleted ones not at all.
 
 Main menu: the X button in the top left corner closes the game (it asks first).
+Main menu: the Discord button opens a page in your browser. Log in with Discord there and your game account is linked to it,
+  as with Donnie's /link on the AlterFive Discord server.
 
 Level files (.gmd, as used by GDShare)
   Import: the up arrow above NEW in My Levels.
