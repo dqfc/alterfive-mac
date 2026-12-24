@@ -317,7 +317,25 @@ static const char*const extra_fr[7]={"plank_01_001.png","square_b_01_001.png","s
 #ifdef PLUS_IOS
 static void ios_more_move_buttons(u32 ui,u32 arr);static void ios_editor_ready(u32 ui);   /* ios-port/plus/af14.c */
 #endif
-HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;init_bars=0;memset(extra_btn,0,sizeof extra_btn);u32 r=ORIG();init_ui=0;
+#ifndef PLUS_IOS
+/* The selected object. The game only notes its address (EditorUI +0x250), without a reference of its own. A player's game crashed in
+   deselectAll, following that address to an object that was gone (not reproduced: what let go of it is not known). Now the object is
+   retained for as long as it is noted there, and an editor that has been closed has nothing to deselect */
+static u32 sel_kept;
+static void sel_keep(u32 o){u32 was=sel_kept;if(o)G(_ZN7cocos2d8CCObject6retainEv,o);sel_kept=o;if(was)G(_ZN7cocos2d8CCObject7releaseEv,was);}
+HOOK(_ZN8EditorUI12selectObjectEP10GameObject){u32 o=ARG(1);if(o)G(_ZN7cocos2d8CCObject6retainEv,o);u32 r=ORIG();   /* this deselects the last one first */
+ sel_keep(o);if(o)G(_ZN7cocos2d8CCObject7releaseEv,o);RET(r);}HOOK_END
+HOOK(_ZN8EditorUI14deselectObjectEv){u32 r=ORIG();sel_keep(0);RET(r);}HOOK_END
+HOOK(_ZN8EditorUI11deselectAllEv){u32 ui=ARG(0);if(ui!=ui_&&ui!=init_ui){PLOG("deselect: editor %08x is not the open one (%08x)\n",ui,ui_);RET(0);}RET(ORIG());}HOOK_END
+#endif
+#ifdef PLUS_DESKTOP
+void plus_editor_gone(u32 ui){if(ui!=ui_)return;ui_=lel_=0;sel_keep(0);}   /* main.c: this EditorUI is being destroyed */
+#endif
+HOOK(_ZN8EditorUI4initEP16LevelEditorLayer){u32 ui=ARG(0);ui_=lel_=0;init_ui=ui;
+#ifndef PLUS_IOS
+ sel_keep(0);   /* the last editor's */
+#endif
+ init_bars=0;memset(extra_btn,0,sizeof extra_btn);u32 r=ORIG();init_ui=0;
 #ifndef PLUS_IOS
  /* getCreateBtn also appended the 7 extra buttons to the editor's create-button list (+0x1c4) in the middle,
     after the block tab. v1.4's highlight matches buttons by their place in that list, so move them to its end. */

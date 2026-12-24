@@ -65,8 +65,14 @@ void f_501bba40(CPU*);
 #define ORIG__ZN7cocos2d8CCSprite25createWithSpriteFrameNameEPKc f_501bba40
 void f_501bbb2e(CPU*);
 #define ORIG__ZN7cocos2d8CCSprite6createEPKc f_501bbb2e
+void f_501487dc(CPU*);
+#define ORIG__ZN8EditorUI11deselectAllEv f_501487dc
+void f_5014885c(CPU*);
+#define ORIG__ZN8EditorUI12selectObjectEP10GameObject f_5014885c
 void f_50148b40(CPU*);
 #define ORIG__ZN8EditorUI14createMoveMenuEv f_50148b40
+void f_50148730(CPU*);
+#define ORIG__ZN8EditorUI14deselectObjectEv f_50148730
 void f_501483d8(CPU*);
 #define ORIG__ZN8EditorUI14onCreateButtonEPN7cocos2d6CCNodeE f_501483d8
 void f_5014b1c4(CPU*);

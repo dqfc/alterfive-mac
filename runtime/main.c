@@ -629,6 +629,8 @@ O(_ZN8EditorUI26constrainGameLayerPositionEv){u32 ui=A(0),g=GAME_LAYER(ui);float
  set_pos(g,0,0);Pt p=to_world(g,60,-1140),q=to_world(g,30030,1320);float x1=l-p.x,x0=r-q.x,y1=b-p.y,y0=t-q.y,k;if(x0>x1)k=x0,x0=x1,x1=k;if(y0>y1)k=y0,y0=y1,y1=k;
  if(x>x1)x=x1;if(x<x0)x=x0;if(y>y1)y=y1;if(y<y0)y=y0;set_pos(g,x,y);}
 /* ---- for plus.c, the editor additions (and the editor layers) */
+void plus_editor_gone(u32 ui);void f_50147e60(CPU*);   /* the original ~EditorUI */
+O(_ZN8EditorUID2Ev){u32 ui=A(0);plus_editor_gone(ui);R(0)=ui;f_50147e60(c);}
 u32 plus_cb_addr(void(*f)(CPU*)){return cb_addr(f);}
 void plus_line_width(float w){glLineWidth(w);}
 /* main menu: the Avixel logo */
