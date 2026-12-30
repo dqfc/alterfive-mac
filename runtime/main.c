@@ -65,14 +65,22 @@ void plus_fetch(const char*url,char*out,int max,volatile int*state){Fetch*f=call
  if(t)CloseHandle(t);
 #endif
  if(!t){LOG("update check: no thread");free(f);*state=3;}}
-void update_cleanup(void);void update_at_exit(void);int update_quit_now(void);   /* update.c */
+void update_cleanup(void);void update_at_exit(void);int update_quit_now(void);void files_check(void);   /* update.c */
 /* ---- assets */
 #ifdef __EMSCRIPTEN__   /* web.c: from assets.pack, or one song from the site */
 void*web_asset(const char*,u32*);int web_has(const char*);
 void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;void*d=web_asset(b,size);if(!d&&!strstr(name,".dat"))LOG("asset %s MISSING",name);return d;}
 static int has_asset(const char*name){const char*b=strrchr(name,'/');b=b?b+1:name;return *b&&web_has(b);}
 #else
-void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;char p[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);FILE*f=u8open(p,"rb");static int tr=-1;if(tr<0)tr=getenv("AF_TRACE")!=0;if(tr||(!f&&!strstr(name,".dat")))LOG("asset %s%s",name,f?"":" MISSING");if(!f)return 0;fseek(f,0,SEEK_END);u32 n=ftell(f);fseek(f,0,SEEK_SET);u8*d=malloc(n+1);fread(d,1,n,f);d[n]=0;fclose(f);if(size)*size=n;return d;}
+/* the game crashes over a picture it can't load (CCTextureAtlas::initWithFile frees itself, and its caller goes on with it), so a missing
+   or cut off one is replaced by a small see-through one. bad_asset, the first of them, is named in the crash message (hle.c) */
+char bad_asset[128];
+int png_ok(const u8*d,u32 n){if(n<57||memcmp(d,"\x89PNG\r\n\x1a\n",8))return 0;for(u32 i=n-8;i+1024>n&&i>8;i--)if(!memcmp(d+i,"IEND",4))return 1;return 0;}
+static void*blank_png(const char*b,u32*size){static const u8 px[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,8,0,0,0,8,8,6,0,0,0,196,15,190,139,0,0,0,13,73,68,65,84,120,218,99,96,24,5,32,0,0,1,8,0,1,93,183,25,13,0,0,0,0,73,69,78,68,174,66,96,130};
+ u8*d=malloc(sizeof px);if(!d)return 0;memcpy(d,px,sizeof px);if(size)*size=sizeof px;if(!bad_asset[0])snprintf(bad_asset,sizeof bad_asset,"%s",b);return d;}
+static int is_png(const char*b){size_t n=strlen(b);return n>4&&!strcmp(b+n-4,".png");}
+void*load_asset(const char*name,u32*size){const char*b=strrchr(name,'/');b=b?b+1:name;char p[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);FILE*f=u8open(p,"rb");static int tr=-1;if(tr<0)tr=getenv("AF_TRACE")!=0;if(tr||(!f&&!strstr(name,".dat")))LOG("asset %s%s",name,f?"":" MISSING");if(!f)return is_png(b)?blank_png(b,size):0;fseek(f,0,SEEK_END);u32 n=ftell(f);fseek(f,0,SEEK_SET);u8*d=malloc(n+1);if(!d)fatal("Out of memory loading %s",name);n=fread(d,1,n,f);d[n]=0;fclose(f);
+ if(is_png(b)&&!png_ok(d,n)){LOG("asset %s DAMAGED",name);free(d);return blank_png(b,size);}if(size)*size=n;return d;}
 static int has_asset(const char*name){const char*b=strrchr(name,'/');b=b?b+1:name;if(!*b)return 0;char p[1400];wchar_t w[1400];snprintf(p,sizeof p,"%s" SEP "assets" SEP "%s",exe_dir,b);MultiByteToWideChar(CP_UTF8,0,p,-1,w,1400);return GetFileAttributesW(w)!=INVALID_FILE_ATTRIBUTES;}
 #endif
 O(_ZN7cocos2d11CCFileUtils18getFileDataFromZipEPKcS2_Pm){u32 n=0;void*d=A(2)?load_asset(S(2),&n):0;if(A(3))M32(A(3))=n;RET(d);}
@@ -127,7 +135,8 @@ int jni_dispatch(CPU*c,u32 a){u32 s=(a-JB)/4;if(a<JB||s>=240+8)return 0;if(s>=24
  default:fatal("JNI slot %u used from %s",s,sym_at(c->r[14]));}return 1;}
 /* ---- OpenGL: the guest's framebuffer 0 is an internal texture, scaled to the window */
 #ifdef _WIN32
-static FARPROC glf(const char*n){FARPROC f=(FARPROC)wglGetProcAddress(n);if((u32)f<4||(int)f==-1)f=GetProcAddress(GetModuleHandleA("opengl32.dll"),n);if(!f)fatal("Your graphics driver lacks %s (OpenGL 2.1+ with framebuffer objects is needed)",n);return f;}
+void gl_load(int soft);FARPROC gl_find(const char*n);void gl_open(HDC dc);void gl_swap(HDC dc);void gl_giveup(const char*why);   /* wingl.c */
+static FARPROC glf(const char*n){FARPROC f=gl_find(n);if(!f)fatal("Your graphics driver lacks %s (OpenGL 2.1+ with framebuffer objects is needed)",n);return f;}
 #else
 static FARPROC glf(const char*n){FARPROC f=(FARPROC)plat_proc(n);if(!f)fatal("Your graphics driver lacks %s (OpenGL 2.1+ with framebuffer objects is needed)",n);return f;}
 #endif
@@ -201,25 +210,32 @@ H(glShaderSource){static void(WINAPI*f)(u32,u32,const char**,int*);if(!f)f=(void
  const char*q=b;f(A(0),1,&q,0);free(b);}
 #endif
 #ifdef _WIN32
-static void gl_window(void){PIXELFORMATDESCRIPTOR p={sizeof p,1,PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER,PFD_TYPE_RGBA,32,.cDepthBits=24,.cStencilBits=8};dc=GetDC(win);SetPixelFormat(dc,ChoosePixelFormat(dc,&p),&p);HGLRC rc=wglCreateContext(dc);if(!rc||!wglMakeCurrent(dc,rc))fatal("Could not create an OpenGL context");
+static void gl_window(void){dc=GetDC(win);gl_open(dc);
  BOOL(WINAPI*si)(int)=(void*)wglGetProcAddress("wglSwapIntervalEXT");if(si)si(vsync);}
-#define SWAP() SwapBuffers(dc)
+#define SWAP() gl_swap(dc)
 #else
 static void gl_window(void){plat_gl(vsync);}
 #define SWAP() plat_swap()
 #endif
+static int auto_res;   /* config.ini leaves the resolution to us */
 static void gl_init(void){gl_window();
- LOG("GL: %s / %s",(char*)glGetString(GL_VERSION),(char*)glGetString(GL_RENDERER));bindfb=(void*)glf("glBindFramebuffer");blit=(void*)glf("glBlitFramebuffer");
+ LOG("GL: %s / %s",(char*)glGetString(GL_VERSION),(char*)glGetString(GL_RENDERER));
+#ifdef _WIN32
+ /* drawn by the processor: the monitor's full height is too much for it, unless config.ini asks for it */
+ {const char*r=(const char*)glGetString(GL_RENDERER);if(auto_res&&r&&(strstr(r,"llvmpipe")||strstr(r,"softpipe"))){W=1280;H_=720;LOG("software OpenGL: drawing at %dx%d",W,H_);}}
+#endif
+ bindfb=(void*)glf("glBindFramebuffer");blit=(void*)glf("glBlitFramebuffer");
  glGenTextures(1,&ftex);glBindTexture(GL_TEXTURE_2D,ftex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,W,H_,0,GL_RGBA,GL_UNSIGNED_BYTE,0);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glBindTexture(GL_TEXTURE_2D,0);
  ((void(WINAPI*)(int,u32*))glf("glGenRenderbuffers"))(1,&frb);((void(WINAPI*)(u32,u32))glf("glBindRenderbuffer"))(0x8D41,frb);((void(WINAPI*)(u32,u32,int,int))glf("glRenderbufferStorage"))(0x8D41,0x88F0,W,H_);
  ((void(WINAPI*)(int,u32*))glf("glGenFramebuffers"))(1,&fbo);bindfb(0x8D40,fbo);((void(WINAPI*)(u32,u32,u32,u32,int))glf("glFramebufferTexture2D"))(0x8D40,0x8CE0,GL_TEXTURE_2D,ftex,0);void(WINAPI*fr)(u32,u32,u32,u32)=(void*)glf("glFramebufferRenderbuffer");
-#ifdef _WIN32
- fr(0x8D40,0x821A,0x8D41,frb);
-#else
  fr(0x8D40,0x8D00,0x8D41,frb);fr(0x8D40,0x8D20,0x8D41,frb);   /* what the older framebuffer extension knows as well */
+ if(((u32(WINAPI*)(u32))glf("glCheckFramebufferStatus"))(0x8D40)!=0x8CD5)
+#ifdef _WIN32
+  gl_giveup("framebuffer setup failed");
+#else
+  fatal("Framebuffer setup failed");
 #endif
-
- if(((u32(WINAPI*)(u32))glf("glCheckFramebufferStatus"))(0x8D40)!=0x8CD5)fatal("Framebuffer setup failed");}
+}
 static void box(int*x,int*y,int*w,int*h){*w=cw;*h=cw*H_/W;if(*h>ch_){*h=ch_;*w=ch_*W/H_;}*x=(cw-*w)/2;*y=(ch_-*h)/2;}
 /* optional counters in the top left corner of the picture: small text images, redrawn when their text or colour changes and copied over each frame */
 static int show_fps,show_cps;
@@ -855,8 +871,11 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
 #else
   H_=getenv("AF_RENDER")?atoi(getenv("AF_RENDER")):plat_screen_h();
 #endif
-  if(H_<720)H_=720;W=H_*16/9;}
+  if(H_<720)H_=720;W=H_*16/9;auto_res=1;}
  for(int i=0;i<240;i++)envvt[i]=JB+4*i;for(int i=0;i<8;i++)vmvt[i]=JB+4*(240+i);env_=(u32)envvt;vm_=(u32)vmvt;
+#ifdef _WIN32
+ files_check();
+#endif
  import_apply();settings_load();discord_init(ini);load_modules();fix_stale();cur=new_cpu(8<<20);
 #ifdef _WIN32
  WNDCLASSW wc={CS_OWNDC,proc,0,0,hi,LoadIconA(hi,(char*)1),LoadCursorA(0,IDC_ARROW),0,0,L"AlterFiveGDPS"};RegisterClassW(&wc);RECT r={0,0,ww,wh};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,0);win=CreateWindowW(wc.lpszClassName,
@@ -870,6 +889,9 @@ void game_main(void){{char p[1100];plat_ini(p,sizeof p);wchar_t*w=malloc(1100*si
  cw=plat_w;ch_=plat_h;
 #endif
  if(fs)toggle_fs();
+#ifdef _WIN32
+ gl_load(GetPrivateProfileIntW(L"video",L"software_opengl",0,ini)==1);
+#endif
  update_cleanup();gl_init();audio_init();LOG("running static constructors");run_init();LOG("constructors done");
  guest(G_JNI_OnLoad,2,(u32)&vm_,0);char*apk="/apk";guest(G_Java_org_cocos2dx_lib_Cocos2dxActivity_nativeSetPaths,3,(u32)&env_,1,(u32)apk);LOG("nativeInit %dx%d",W,H_);guest(G_Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeInit,4,(u32)&env_,1,W,H_);LOG("started");ready=1;
 #ifdef __EMSCRIPTEN__

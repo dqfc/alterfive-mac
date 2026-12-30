@@ -35,12 +35,15 @@ void fatal(const char*fmt,...){if(InterlockedExchange(&crashed,1))for(;;)Sleep(1
  {char p[1100],q[1100];snprintf(p,sizeof p,"%s" SEP "log.txt",save_dir);snprintf(q,sizeof q,"%s" SEP "crash.txt",save_dir);FILE*i=u8open(p,"rb"),*o=i?u8open(q,"wb"):0;   /* log.txt starts anew with the game: a copy stays */
   if(o){size_t n;while((n=fread(b2,1,sizeof b2,i)))fwrite(b2,1,n,o);fclose(o);}if(i)fclose(i);}
 
- if(!getenv("AF_NOBOX"))
+ if(!getenv("AF_NOBOX")){extern char bad_asset[];snprintf(b2,sizeof b2,"%s",b);
+  if(bad_asset[0])snprintf(b2+strlen(b2),sizeof b2-strlen(b2),"\n\nThe game's file assets" SEP "%s is missing or damaged. Install the game again: extract the whole zip or copy the whole app. Your save is kept.",bad_asset);
 #ifdef _WIN32
-  MessageBoxA(0,b,"AlterFive GDPS - crash",MB_ICONERROR);
+  snprintf(b2+strlen(b2),sizeof b2-strlen(b2),"\n\nThe details are in %%LOCALAPPDATA%%\\AlterFiveGDPS\\crash.txt");
+  MessageBoxA(0,b2,"AlterFive GDPS - crash",MB_ICONERROR);
 #else
-  plat_box("AlterFive GDPS - crash",b);
+  plat_box("AlterFive GDPS - crash",b2);
 #endif
+ }
 
  TerminateProcess(GetCurrentProcess(),3);}
 /* per-thread buffers the game gets pointers to; thread-local storage itself may be out of its reach */
@@ -71,7 +74,7 @@ void load_modules(void){
  for(int k=0;k<mod_count;k++){const Mod*m=&mods[k];
   u8*b=(u8*)m->base;
   if(b<region||b+m->size>region+0x3000000)fatal("Could not reserve memory at %08x for %s",m->base,m->name);
-  char p[1200];snprintf(p,sizeof p,"%s" SEP "data" SEP "%s",exe_dir,m->name);FILE*f=u8open(p,"rb");if(!f)fatal("Missing file: data\\%s",m->name);
+  char p[1200];snprintf(p,sizeof p,"%s" SEP "data" SEP "%s",exe_dir,m->name);FILE*f=u8open(p,"rb");if(!f)fatal("Missing file: data" SEP "%s\n\nExtract the whole zip first (right-click it, Extract All) and start the game from the extracted folder.",m->name);
   for(int i=0;i<m->nseg;i++){fseek(f,m->seg[i].off,SEEK_SET);fread(b+m->seg[i].va,1,m->seg[i].size,f);}fclose(f);
   for(int i=0;i<m->nrr;i++)M32(m->base+m->rr[i])+=m->base;
   for(int i=0;i<m->nrel;i++){const Reloc*r=&m->rel[i];u32 a=m->base+r->off;u32 v=r->kind&1?r->val:hle_addr(r->val);M32(a)=r->kind>=3?M32(a)+v:v;}

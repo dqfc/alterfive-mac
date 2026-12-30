@@ -1,2 +1,2 @@
-#define AF_VERSION "3dc7d428 2026-12-24"
-#define AF_RELEASE "v1.5.7"
+#define AF_VERSION "51d898a8 2026-12-30"
+#define AF_RELEASE "v1.5.8"

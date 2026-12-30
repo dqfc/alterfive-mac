@@ -11,6 +11,8 @@
 #include "rt.h"
 #ifdef _WIN32
 #include <wininet.h>
+#include <shellapi.h>
+void plus_update_get(const char*url,volatile int*state,volatile int*pct);
 #else
 #include <sys/stat.h>
 #include <unistd.h>
@@ -100,11 +102,44 @@ void update_cleanup(void){char p[1200],ln[1500];path_of(p,sizeof p,"update-old.t
  if(f){int n=0;while(fgets(ln,sizeof ln,f)){char*e=ln+strlen(ln);while(e>ln&&(e[-1]=='\n'||e[-1]=='\r'))*--e=0;if(*ln&&strlen(ln)>4&&!strcmp(ln+strlen(ln)-4,".old")&&DeleteFileW(wide(ln,w,1500)))n++;}
   fclose(f);DeleteFileW(wide(p,w,1500));ULOG("update: %d old files deleted",n);}
  path_of(p,sizeof p,"update.new");rmtree(wide(p,w,1500));path_of(p,sizeof p,"update.zip");DeleteFileW(wide(p,w,1500));}
-static void relaunch(void){SetEnvironmentVariableW(L"AF_SCRIPT",0);   /* a test's script is for one run */
+int relaunch(void){SetEnvironmentVariableW(L"AF_SCRIPT",0);   /* a test's script is for one run */
  wchar_t me[1024],cl[1100];GetModuleFileNameW(0,me,1024);_snwprintf(cl,1100,L"\"%ls\"",me);cl[1099]=0;
  STARTUPINFOW si;memset(&si,0,sizeof si);si.cb=sizeof si;PROCESS_INFORMATION pi;
- if(CreateProcessW(me,cl,0,0,0,0,0,0,&si,&pi)){CloseHandle(pi.hThread);CloseHandle(pi.hProcess);}else ULOG("update: restart failed (error %lu)",GetLastError());}
+ if(CreateProcessW(me,cl,0,0,0,0,0,0,&si,&pi)){CloseHandle(pi.hThread);CloseHandle(pi.hProcess);return 1;}ULOG("update: restart failed (error %lu)",GetLastError());return 0;}
 void update_at_exit(void){if(!staged)return;int ok=put_in();staged=0;if(restart_at>=0&&ok)relaunch();}
+/* ---- the game's files, on start: data\files.txt (recomp/filelist.py) has a line "<size> <CRC-32> <path>" for each. A file is bad when it
+   is not there or empty, a picture also when it is cut off, and data\*.so when its contents differ, as the exe is made for exactly
+   those. Other changed files are fine: they are how players put in their own music and textures. */
+int png_ok(const u8*d,u32 n);   /* main.c */
+static u32 crc_of(const u8*d,u32 n){static u32 t[256];if(!t[1])for(u32 i=0;i<256;i++){u32 c=i;for(int k=0;k<8;k++)c=c&1?0xedb88320u^c>>1:c>>1;t[i]=c;}u32 c=~0u;while(n--)c=t[(c^*d++)&255]^c>>8;return ~c;}
+static int file_ok(const char*rel,u32 size,u32 crc){char p[1400];wchar_t w[1400];path_of(p,sizeof p,rel);WIN32_FILE_ATTRIBUTE_DATA a;
+ if(!GetFileAttributesExW(wide(p,w,1400),GetFileExInfoStandard,&a)||a.nFileSizeLow==0)return size==0;
+ size_t l=strlen(rel);int png=l>4&&!strcmp(rel+l-4,".png"),so=l>3&&!strcmp(rel+l-3,".so");if(so&&a.nFileSizeLow!=size)return 0;if(!png&&!so)return 1;
+ FILE*f=u8open(p,"rb");if(!f)return 0;u32 n=a.nFileSizeLow;u8*d=malloc(n);int ok=d&&fread(d,1,n,f)==n&&(so?crc_of(d,n)==crc:png_ok(d,n));free(d);fclose(f);return ok;}
+static int bad_files(char*first,int max){char p[1200],ln[600];path_of(p,sizeof p,"data\\files.txt");FILE*f=u8open(p,"rb");if(!f){ULOG("no data\\files.txt: the files are not checked");return 0;}
+ int bad=0;while(fgets(ln,sizeof ln,f)){ln[strcspn(ln,"\r\n")]=0;u32 size,crc;int at=0;if(sscanf(ln,"%u %x %n",&size,&crc,&at)<2||!at||!ln[at])continue;
+  for(char*s=ln+at;*s;s++)if(*s=='/')*s='\\';if(file_ok(ln+at,size,crc))continue;if(!bad++)snprintf(first,max,"%s",ln+at);if(bad<=20)ULOG("file missing or damaged: %s",ln+at);}
+ fclose(f);if(bad)ULOG("%d files missing or damaged",bad);return bad;}
+#define DL_PAGE L"https://github.com/dqfc/alterfive-mac/releases/latest"
+#define DL_FILE "https://github.com/dqfc/alterfive-mac/releases/latest/download/AlterFiveGDPS-Windows.zip"
+/* gets the newest release's zip and puts all of it in; 0 when that did not work. Closing the little window ends the game */
+static int repair(void){volatile int state=0,pct=-1;int shown=-9;HWND h=CreateWindowExW(0,L"STATIC",L"",WS_CAPTION|WS_SYSMENU|WS_VISIBLE|SS_CENTER|SS_CENTERIMAGE,CW_USEDEFAULT,CW_USEDEFAULT,460,130,0,0,GetModuleHandleW(0),0);
+ if(h){SetWindowTextW(h,L"AlterFive GDPS");SendMessageW(h,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),1);}
+ plus_update_get(DL_FILE,&state,&pct);
+ while(state<2){MSG m;while(PeekMessageW(&m,0,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}if(h&&!IsWindow(h)){ULOG("repair: closed");TerminateProcess(GetCurrentProcess(),0);}
+  if(pct!=shown&&h){shown=pct;wchar_t t[120];if(shown==-2)wcscpy(t,L"Unpacking the game's files...");else if(shown<0)wcscpy(t,L"Downloading the game's files...");else _snwprintf(t,120,L"Downloading the game's files: %d%%",shown);
+   HDC d=GetDC(h);RECT r;GetClientRect(h,&r);FillRect(d,&r,GetSysColorBrush(COLOR_BTNFACE));SetBkMode(d,TRANSPARENT);SelectObject(d,GetStockObject(DEFAULT_GUI_FONT));DrawTextW(d,t,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);ReleaseDC(h,d);}
+  Sleep(30);}
+ int ok=state==2&&put_in();staged=0;if(h)DestroyWindow(h);return ok;}
+/* AF_REPAIR=yes/no/cancel answers for tests */
+void files_check(void){char first[300]="";int n=bad_files(first,sizeof first);if(!n)return;char t[1200];const char*e=getenv("AF_REPAIR");int a;
+ snprintf(t,sizeof t,"%d of the game's files %s missing or damaged%s\n\n%s\n\nIf the zip is still being extracted, choose Cancel, wait until that is done and start the game again.\n\n"
+  "Download the game's files again now (about 310 MB)? Your save and config.ini are kept.\n\nYes: download and repair\nNo: start the game anyway\nCancel: close",n,n==1?"is":"are",n==1?":":", the first being:",first);
+ if(e)a=*e=='y'?IDYES:*e=='c'?IDCANCEL:IDNO;else a=getenv("AF_NOBOX")?IDNO:MessageBoxA(0,t,"AlterFive GDPS",MB_ICONWARNING|MB_YESNOCANCEL);
+ if(a==IDNO)return;if(a==IDCANCEL)TerminateProcess(GetCurrentProcess(),0);
+ if(repair()&&relaunch())TerminateProcess(GetCurrentProcess(),0);
+ if(!getenv("AF_NOBOX"))MessageBoxA(0,"The files could not be downloaded and put in.\n\nThe download page opens in your browser now. Get AlterFiveGDPS-Windows.zip there, right-click it, choose Extract All and start the game from the new folder.","AlterFive GDPS",MB_ICONERROR);
+ ShellExecuteW(0,L"open",DL_PAGE,0,0,SW_SHOWNORMAL);TerminateProcess(GetCurrentProcess(),1);}
 #else
 /* Mac: curl and hdiutil, as the system has them */
 const char*plat_bundle(void);   /* the .app folder, or 0 where there is none (Linux) */
